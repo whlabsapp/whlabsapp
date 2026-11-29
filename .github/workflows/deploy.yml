@@ -1,0 +1,50 @@
+name: Deploy
+
+# Started by hand for now (Actions tab > Deploy > Run workflow).
+# Once the one-time setup in infra/ has been run, add a push trigger here to
+# deploy on every change to main:
+#
+#   on:
+#     push:
+#       branches: [main]
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write   # lets GitHub prove to Google Cloud which repository this is
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  PROJECT_ID: whlabsapp-516219
+  REGION: us-south1
+  WIF_PROVIDER: projects/1026695848568/locations/global/workloadIdentityPools/github/providers/whlabsapp-repo
+  DEPLOY_SA: whlabsapp-deploy@whlabsapp-516219.iam.gserviceaccount.com
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and push the image
+        run: |
+          source infra/config.sh
+          IMAGE="${IMAGE_BASE}:${GITHUB_SHA}"
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Migrate the database and release
+        run: bash infra/deploy.sh "$IMAGE"
