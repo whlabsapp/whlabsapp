@@ -198,11 +198,11 @@ header.top .only-right { margin-left: auto; }
      the print dialog's margin setting is, and the browser adds no date or address lines. */
   @page { size: letter portrait; margin: 0; }
   .tv-page { border: 0; padding: 0; overflow: visible; display: block; }
-  .tv-sheet { padding-top: 0.7in; }
+  .tv-sheet { padding-top: 0.35in; }
   .tv-sheet + .tv-sheet { break-before: page; margin-top: 0; }
-  .tv-process .tv { zoom: 0.752; }
-  .tv-weld .tv { zoom: 0.95; }
-  .tv-asme .tv { zoom: 0.85; }
+  .tv-process .tv { zoom: 0.847; }
+  .tv-weld .tv { zoom: 1.07; }
+  .tv-asme .tv { zoom: 0.957; }
   .tv td.hl, .tvbox.on { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 

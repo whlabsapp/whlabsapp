@@ -587,7 +587,10 @@ function travelerCells(job, form) {
 function travelerSheet(tpl, values, { logo, qr, highlight, numbersRight = [], top = [] } = {}) {
   const starts = [1, ...(tpl.breaks || [])];
   return starts.map((first, i) => {
-    const last = (starts[i + 1] || tpl.rows.length + 1) - 1;
+    let last = (starts[i + 1] || tpl.rows.length + 1) - 1;
+    // blank spacer rows at the foot of a page would only push it onto another sheet of paper
+    const used = (r) => tpl.cells.some((c) => c.r <= r && r <= c.r + (c.rs || 1) - 1 && (c.v || c.chk || c.b || c.rs));
+    while (last > first && !used(last)) last -= 1;
     const table = el('table', { class: 'tv' });
     table.style.width = `${tpl.cols.reduce((a, b) => a + b, 0)}px`;
     const colgroup = el('colgroup');
