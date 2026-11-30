@@ -44,45 +44,92 @@ function jobRow(job, nav) {
 
 // ---- board ----
 
-const boardState = { q: '', department: undefined, showDone: false };
+const boardState = { q: '', department: undefined, showDone: false, customer: '', type: '', urgency: '' };
+
+const tomorrowIso = () => { const d = new Date(); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+// How pressing a job is, by its due date: 'overdue', 'today', 'tomorrow' or ''.
+const dueBucket = (job, today, tomorrow) => (!job.dueOn ? '' : job.dueOn < today ? 'overdue' : job.dueOn === today ? 'today' : job.dueOn === tomorrow ? 'tomorrow' : '');
+const URGENCY = [
+  { id: 'overdue', label: 'Overdue', tone: 'bad', test: (j, b) => b === 'overdue' },
+  { id: 'today', label: 'Due today', tone: 'hot', test: (j, b) => b === 'today' },
+  { id: 'tomorrow', label: 'Due tomorrow', tone: 'warn', test: (j, b) => b === 'tomorrow' },
+  { id: 'rush', label: 'Rush', tone: 'bad', test: (j) => j.rush },
+];
 
 export async function renderBoard({ view, nav }) {
   await loadOptions(true);
   if (boardState.department === undefined) boardState.department = options.myDepartment || '';
   const { jobs } = await api('GET', '/api/jobs');
+  const today = todayIso();
+  const tomorrow = tomorrowIso();
+  const bucket = new Map(jobs.map((j) => [j.id, dueBucket(j, today, tomorrow)]));
+  const openFor = (job, d) => options.openStatuses.includes(job.departments[d]);
+
+  const tabs = el('div', { class: 'dept-tabs', role: 'tablist' });
+  const tiles = el('div', { class: 'tiles' });
   const listEl = el('div', { class: 'jobs' });
   const countEl = el('span', { class: 'hint' });
-  const pills = el('div', { class: 'pills' });
+  const clearBtn = el('button', { class: 'btn small', type: 'button', onclick: () => { Object.assign(boardState, { q: '', customer: '', type: '', urgency: '' }); search.value = ''; customer.value = ''; type.value = ''; urgency.value = ''; draw(); } }, 'Clear filters');
 
-  const openFor = (job, d) => options.openStatuses.includes(job.departments[d]);
   const draw = () => {
     const q = boardState.q.trim().toLowerCase();
     const d = boardState.department;
-    const shown = jobs.filter((j) => {
+    // Everything except the urgency pick; the tiles count from this so their numbers stay put when one is tapped.
+    const scope = jobs.filter((j) => {
       if (d && !(boardState.showDone ? j.departments[d] : openFor(j, d))) return false;
+      if (boardState.customer && j.customer !== boardState.customer) return false;
+      if (boardState.type && j.jobType !== boardState.type) return false;
       if (!q) return true;
       return [j.labNumber, j.reportNumber, j.customer, j.materialDescription, j.poNumber].some((v) => String(v).toLowerCase().includes(q));
     });
-    clear(listEl).append(...(shown.length ? shown.map((j) => jobRow(j, nav)) : [el('p', { class: 'empty' }, d ? `Nothing waiting for ${d}.` : 'No open jobs.')]));
-    countEl.textContent = `${shown.length} of ${jobs.length} open jobs`;
-    clear(pills).append(
-      el('button', { type: 'button', class: 'pill', 'aria-pressed': String(!d), onclick: () => { boardState.department = ''; draw(); } }, `All (${jobs.length})`),
+    const pick = URGENCY.find((u) => u.id === boardState.urgency);
+    const shown = pick ? scope.filter((j) => pick.test(j, bucket.get(j.id))) : scope;
+
+    clear(tabs).append(
+      el('button', { type: 'button', role: 'tab', 'aria-selected': String(!d), onclick: () => { boardState.department = ''; draw(); } }, 'All jobs', el('span', { class: 'count' }, jobs.length)),
       ...options.departments.map((x) => el('button', {
-        type: 'button', class: 'pill', 'aria-pressed': String(d === x), onclick: () => { boardState.department = x; draw(); },
-      }, `${x} (${jobs.filter((j) => openFor(j, x)).length})`)));
+        type: 'button', role: 'tab', 'aria-selected': String(d === x), onclick: () => { boardState.department = x; draw(); },
+      }, x, el('span', { class: 'count' }, jobs.filter((j) => openFor(j, x)).length))));
+
+    clear(tiles).append(
+      ...URGENCY.map((u) => {
+        const n = scope.filter((j) => u.test(j, bucket.get(j.id))).length;
+        return el('button', {
+          type: 'button', class: `tile ${u.tone}${n ? '' : ' zero'}`, 'aria-pressed': String(boardState.urgency === u.id),
+          onclick: () => { boardState.urgency = boardState.urgency === u.id ? '' : u.id; urgency.value = boardState.urgency; draw(); },
+        }, el('b', {}, n), el('span', {}, u.label));
+      }),
+      el('button', { type: 'button', class: 'tile plain', 'aria-pressed': String(!boardState.urgency), onclick: () => { boardState.urgency = ''; urgency.value = ''; draw(); } },
+        el('b', {}, scope.length), el('span', {}, d ? `Open for ${d}` : 'Open jobs')));
+
+    clear(listEl).append(...(shown.length ? shown.map((j) => jobRow(j, nav)) : [el('p', { class: 'empty' }, jobs.length ? 'No jobs match.' : 'No open jobs.')]));
+    const filtered = Boolean(q || boardState.customer || boardState.type || boardState.urgency);
+    countEl.textContent = `Showing ${shown.length} of ${d ? scope.length : jobs.length}${d ? ` for ${d}` : ' open jobs'}`;
+    if (filtered && !q && !boardState.customer && !boardState.type) countEl.textContent = `Showing ${shown.length} ${pick.label.toLowerCase()}${d ? ` for ${d}` : ''}`;
+    clearBtn.hidden = !filtered;
   };
 
-  const search = el('input', { type: 'search', placeholder: 'Search lab no., customer, PO, description', value: boardState.q, oninput: (e) => { boardState.q = e.target.value; draw(); } });
+  const search = el('input', { type: 'search', placeholder: 'Search lab no., PO, customer, description', value: boardState.q, oninput: (e) => { boardState.q = e.target.value; draw(); } });
+  const names = [...new Set(jobs.map((j) => j.customer))].sort((x, y) => x.localeCompare(y));
+  if (boardState.customer && !names.includes(boardState.customer)) boardState.customer = '';
+  const customer = el('select', { 'aria-label': 'Customer', onchange: (e) => { boardState.customer = e.target.value; draw(); } },
+    el('option', { value: '' }, 'All customers'), names.map((n) => el('option', { value: n, selected: n === boardState.customer }, n)));
+  const type = el('select', { 'aria-label': 'Kind of job', onchange: (e) => { boardState.type = e.target.value; draw(); } },
+    [['', 'All types'], ['process', 'Testing'], ['welding', 'Welding']].map(([v, l]) => el('option', { value: v, selected: v === boardState.type }, l)));
+  const urgency = el('select', { 'aria-label': 'Urgency', onchange: (e) => { boardState.urgency = e.target.value; draw(); } },
+    el('option', { value: '' }, 'All urgency'), URGENCY.map((u) => el('option', { value: u.id, selected: u.id === boardState.urgency }, u.label)));
   const showDone = el('input', { type: 'checkbox', checked: boardState.showDone, onchange: (e) => { boardState.showDone = e.target.checked; draw(); } });
 
-  if (!options.numbering.live) {
-    add(view, msg('Practice mode: new jobs get TEST numbers. An admin switches to real numbers under Settings when the lab is ready to move over.', 'warn'));
-  }
-  add(view, 
-    el('div', { class: 'row' },
-      el('div', { class: 'grow' }, search),
-      options.canManage ? el('button', { class: 'btn primary', type: 'button', onclick: () => nav('new') }, 'New job') : null),
-    pills,
+  add(view,
+    el('div', { class: 'board-head' },
+      el('div', { class: 'board-title' },
+        el('div', {}, el('h1', {}, 'Jobs'), el('p', { class: 'hint' }, `Updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`)),
+        el('div', { class: 'row' },
+          el('button', { class: 'btn small', type: 'button', onclick: () => nav('jobs') }, 'Refresh'),
+          options.canManage ? el('button', { class: 'btn primary', type: 'button', onclick: () => nav('new') }, 'New job') : null)),
+      tabs, tiles,
+      el('div', { class: 'filters' }, el('div', { class: 'grow' }, search), customer, type, urgency, clearBtn)),
+    options.numbering.live ? null : msg('Practice mode: new jobs get TEST numbers. An admin switches to real numbers under Settings when the lab is ready to move over.', 'warn'),
     el('div', { class: 'row' }, countEl, el('label', { class: 'inline' }, showDone, 'Include finished work in a department view')),
     listEl);
   draw();
