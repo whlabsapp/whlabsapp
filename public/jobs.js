@@ -588,7 +588,7 @@ function travelerSheet(tpl, values, { logo, qr, highlight, numbersRight = [], to
   const starts = [1, ...(tpl.breaks || [])];
   return starts.map((first, i) => {
     const last = (starts[i + 1] || tpl.rows.length + 1) - 1;
-    const table = el('table', { class: `tv${i ? ' tv-next' : ''}` });
+    const table = el('table', { class: 'tv' });
     table.style.width = `${tpl.cols.reduce((a, b) => a + b, 0)}px`;
     const colgroup = el('colgroup');
     for (const w of tpl.cols) { const c = el('col'); c.style.width = `${w}px`; colgroup.append(c); }
@@ -628,7 +628,7 @@ function travelerSheet(tpl, values, { logo, qr, highlight, numbersRight = [], to
       }
       trs.get(c.r).append(td);
     }
-    return table;
+    return el('div', { class: 'tv-sheet' }, table);
   });
 }
 

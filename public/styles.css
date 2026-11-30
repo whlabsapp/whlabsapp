@@ -162,7 +162,6 @@ header.top .only-right { margin-left: auto; }
 .sheet-table .opt { display: inline-block; margin-right: 10px; white-space: nowrap; }
 .sheet-table tr:not(.asked) td, .sheet-table tr:not(.asked) th { color: #777; }
 @media print {
-  @page { size: letter portrait; margin: 10mm; }
   header.top, .noprint { display: none !important; }
   html, body { background: #fff !important; color-scheme: light; }
   body, main .wrap { background: #fff !important; padding: 0 !important; max-width: none; }
@@ -195,16 +194,21 @@ header.top .only-right { margin-left: auto; }
 .tv-logo { height: 42px; width: auto; display: block; }
 .tv-qr { width: 134px; height: 134px; display: block; margin-left: 12px; }
 @media print {
-  @page { size: letter portrait; margin: 0.7in 0.55in 0.4in; }
-  .tv-page { border: 0; padding: 0; overflow: visible; }
-  .tv-process { zoom: 0.752; }
-  .tv-weld { zoom: 0.95; }
-  .tv-asme { zoom: 0.85; }
-  .tv-next { break-before: page; margin-top: 0; }
+  /* The page has no margins of its own, so the sheet sits in the same place whatever
+     the print dialog's margin setting is, and the browser adds no date or address lines. */
+  @page { size: letter portrait; margin: 0; }
+  .tv-page { border: 0; padding: 0; overflow: visible; display: block; }
+  .tv-sheet { padding-top: 0.7in; }
+  .tv-sheet + .tv-sheet { break-before: page; margin-top: 0; }
+  .tv-process .tv { zoom: 0.752; }
+  .tv-weld .tv { zoom: 0.95; }
+  .tv-asme .tv { zoom: 0.85; }
   .tv td.hl, .tvbox.on { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
-.tv-next { margin-top: 40px; }
+.tv-sheet { display: flex; justify-content: center; }
+.tv-sheet + .tv-sheet { margin-top: 40px; }
+.tv-page { display: grid; }
 .mat input { width: 100%; min-width: 110px; }
 .mat td { padding: 4px; }
 .tv td.tvo { overflow: visible; }
