@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { after, before, test } from 'node:test';
 import { migrate } from '../scripts/migrate.js';
 import { hashSecret, pinProblem, signToken, verifySecret, verifyToken } from '../src/secrets.js';
@@ -32,7 +33,7 @@ test('secrets: hashing, PIN rules, signed tokens', async () => {
 test('migrations can run twice without harm', async () => {
   await migrate(ctx.pool, undefined, () => {});
   const { rows } = await ctx.pool.query('SELECT count(*)::int AS n FROM schema_migrations');
-  assert.equal(rows[0].n, 1);
+  assert.equal(rows[0].n, fs.readdirSync(new URL('../db', import.meta.url)).filter((f) => f.endsWith('.sql')).length);
 });
 
 test('signed-out visitors are sent to sign in and get no data', async () => {

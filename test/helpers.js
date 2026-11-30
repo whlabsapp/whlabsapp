@@ -3,6 +3,7 @@ import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { createPool } from '../src/db.js';
 import { migrate } from '../scripts/migrate.js';
+import { hashSecret } from '../src/secrets.js';
 
 // Fake Google: the "code" in the callback is the email; these are the profiles.
 export const GOOGLE_PROFILES = {
@@ -40,6 +41,18 @@ export async function startApp() {
   return {
     config, pool, base,
     browser: () => new Browser(base),
+    // Creates an app account directly and returns a browser signed in as it.
+    async signedIn({ username, roles, department = null, displayName = username }) {
+      await pool.query(
+        `INSERT INTO users (display_name, auth_type, username, roles, department, password_hash)
+         VALUES ($1, 'local', $2, $3, $4, $5)`,
+        [displayName, username, roles, department, await hashSecret('test-password-1')],
+      );
+      const b = new Browser(base);
+      const r = await b.post('/auth/password', { username, password: 'test-password-1' });
+      if (r.status !== 200) throw new Error(`sign-in failed for ${username}`);
+      return b;
+    },
     async stop() {
       await new Promise((resolve) => server.close(resolve));
       await pool.end();
@@ -80,6 +93,7 @@ export class Browser {
   get(path, opts) { return this.request('GET', path, undefined, opts); }
   post(path, body = {}, opts) { return this.request('POST', path, body, opts); }
   patch(path, body = {}, opts) { return this.request('PATCH', path, body, opts); }
+  delete(path, opts) { return this.request('DELETE', path, undefined, opts); }
 
   // Walks the Google redirect and returns where the callback sends the browser.
   async googleSignIn(email) {

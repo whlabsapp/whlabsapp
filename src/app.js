@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { adminRoutes } from './routes/admin.js';
 import { authRoutes } from './routes/auth.js';
+import { jobRoutes } from './routes/jobs.js';
 import { sessionMiddleware } from './session.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -78,6 +79,7 @@ export function createApp({ config, pool }) {
 
   app.use(authRoutes({ config, pool }));
   app.use(adminRoutes({ config, pool }));
+  app.use(jobRoutes({ config, pool }));
 
   // ---- pages ----
   const noStore = (res) => res.set('Cache-Control', 'no-store');
