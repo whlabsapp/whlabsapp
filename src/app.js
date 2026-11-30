@@ -3,7 +3,9 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { adminRoutes } from './routes/admin.js';
 import { authRoutes } from './routes/auth.js';
+import { fileRoutes, resumeScan } from './routes/files.js';
 import { jobRoutes } from './routes/jobs.js';
+import { createStorage } from './storage.js';
 import { sessionMiddleware } from './session.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -29,6 +31,7 @@ function attemptLimiter({ windowMs, max }) {
 
 export function createApp({ config, pool }) {
   const app = express();
+  const storage = createStorage(config);
   app.disable('x-powered-by');
   // Cloud Run sits behind one Google front end, which appends the real client
   // address to X-Forwarded-For; trust exactly that one hop.
@@ -79,11 +82,12 @@ export function createApp({ config, pool }) {
 
   app.use(authRoutes({ config, pool }));
   app.use(adminRoutes({ config, pool }));
+  app.use(fileRoutes({ config, pool, storage }));
   app.use(jobRoutes({ config, pool }));
 
   // ---- pages ----
   const noStore = (res) => res.set('Cache-Control', 'no-store');
-  app.get('/', (req, res) => {
+  app.get('/', resumeScan(config), (req, res) => {
     if (!req.user) return res.redirect('/login');
     noStore(res);
     res.sendFile(path.join(publicDir, 'app.html'));

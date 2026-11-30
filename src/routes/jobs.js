@@ -153,7 +153,13 @@ export function jobRoutes({ pool }) {
     if (jobType === 'welding') departments.add('Welding');
     if (departments.size === 0) return res.status(400).json({ error: 'Add at least one test, or tick a department.' });
 
-    const job = await withTransaction(pool, async (db) => {
+    // One request often covers several coupons; each gets its own job, numbers and letter.
+    const copies = b.copies === undefined ? 1 : Number(b.copies);
+    if (!Number.isInteger(copies) || copies < 1 || copies > 20) return res.status(400).json({ error: 'Create between 1 and 20 jobs at a time.' });
+
+    const created = await withTransaction(pool, async (db) => {
+     const made = [];
+     for (let c = 0; c < copies; c += 1) {
       const customerId = (await db.query(
         `INSERT INTO customers (name) VALUES ($1)
          ON CONFLICT (lower(name)) DO UPDATE SET name = customers.name RETURNING id`,
@@ -188,9 +194,15 @@ export function jobRoutes({ pool }) {
         await db.query('INSERT INTO job_operations (job_id, seq, description, document_ref) VALUES ($1,$2,$3,$4)', [row.id, seq++, o.description, o.documentRef]);
       }
       await audit(db, req, 'job.created', { entity: 'job', entityId: row.id, detail: { labNumber: row.lab_number, reportNumber: row.report_number } });
-      return row;
+      made.push(row);
+     }
+     return made;
     });
-    res.status(201).json({ id: String(job.id), labNumber: job.lab_number, reportNumber: job.report_number });
+    const job = created[0];
+    res.status(201).json({
+      id: String(job.id), labNumber: job.lab_number, reportNumber: job.report_number,
+      jobs: created.map((r) => ({ id: String(r.id), labNumber: r.lab_number, reportNumber: r.report_number })),
+    });
   });
 
   router.get('/api/jobs/:id', async (req, res) => {

@@ -54,3 +54,16 @@ export function add(node, ...children) {
   }
   return node;
 }
+
+// Sends one file as the request body.
+export async function upload(url, file) {
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-WH-Request': '1' }, body: file, credentials: 'same-origin' });
+  let data = null;
+  try { data = await res.json(); } catch { /* no body */ }
+  if (!res.ok) {
+    const err = new Error(res.status === 413 ? 'That file is too big (25 MB at most).' : (data && data.error) || 'The file could not be added. Try again.');
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}

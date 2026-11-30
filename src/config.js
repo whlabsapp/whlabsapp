@@ -35,5 +35,7 @@ export function loadConfig(env = process.env) {
     // The first Google sign-in from this address becomes the first admin,
     // but only while no admin exists yet.
     bootstrapAdminEmail: (env.BOOTSTRAP_ADMIN_EMAIL || '').toLowerCase(),
+    // Uploaded files: a bucket in production, or a folder for local runs.
+    files: { bucket: env.FILES_BUCKET || '', dir: env.FILES_DIR || '' },
   };
 }

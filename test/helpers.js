@@ -1,4 +1,7 @@
 // Test harness: a real Postgres database, the real app, and a tiny browser stand-in.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { createPool } from '../src/db.js';
@@ -25,6 +28,7 @@ export async function startApp() {
     GOOGLE_CLIENT_ID: 'test-client',
     GOOGLE_CLIENT_SECRET: 'test-secret',
     BOOTSTRAP_ADMIN_EMAIL: 'orders@whlabs.com',
+    FILES_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'whl-files-')),
   });
   if (!config.db.database.endsWith('_test')) throw new Error('Tests only run against a database whose name ends in _test');
   config.google.exchangeCode = async (code) => {
@@ -94,6 +98,22 @@ export class Browser {
   post(path, body = {}, opts) { return this.request('POST', path, body, opts); }
   patch(path, body = {}, opts) { return this.request('PATCH', path, body, opts); }
   delete(path, opts) { return this.request('DELETE', path, undefined, opts); }
+
+  // Sends bytes as the request body, the way the page uploads a file.
+  async upload(path, buffer) {
+    const res = await fetch(this.base + path, {
+      method: 'POST', redirect: 'manual', body: buffer,
+      headers: { 'X-WH-Request': '1', 'Content-Type': 'application/octet-stream', Cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ') },
+    });
+    let json = null;
+    try { json = await res.json(); } catch { /* not json */ }
+    return { status: res.status, json };
+  }
+
+  async download(path) {
+    const res = await fetch(this.base + path, { redirect: 'manual', headers: { Cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ') } });
+    return { status: res.status, headers: res.headers, body: Buffer.from(await res.arrayBuffer()) };
+  }
 
   // Walks the Google redirect and returns where the callback sends the browser.
   async googleSignIn(email) {
