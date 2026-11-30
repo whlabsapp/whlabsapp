@@ -174,6 +174,12 @@ export async function renderJob({ view, nav }, id) {
           el('div', { class: 'hint' }, [o.documentRef && `Ref: ${o.documentRef}`, o.completedAt && `Done by ${o.completedBy}, ${when(o.completedAt)}`].filter(Boolean).join(' · ')))))));
   }
 
+  if (d.materials.length) {
+    view.append(el('section', { class: 'card' }, el('h2', {}, 'Material identification (ASME)'), el('div', { class: 'scroll' }, el('table', {},
+      el('thead', {}, el('tr', {}, MATERIAL_COLS.map(([, l]) => el('th', {}, l)))),
+      el('tbody', {}, d.materials.map((m) => el('tr', {}, MATERIAL_COLS.map(([k]) => el('td', {}, m[k])))))))));
+  }
+
   // files
   const filesCard = el('section', { class: 'card' }, el('h2', {}, 'Files'));
   view.append(filesCard);
@@ -276,6 +282,28 @@ export async function renderEditTests({ view, nav }, id) {
   out, el('div', { class: 'row' }, el('button', { class: 'btn primary', type: 'submit' }, 'Save'), el('button', { class: 'btn', type: 'button', onclick: () => nav(`job/${id}`) }, 'Cancel'))));
 }
 
+// ---- material identification (ASME welding jobs) ----
+
+const MATERIAL_COLS = [['item', 'Item'], ['heatNumber', 'Heat number'], ['manufacturer', 'Manufacturer'], ['thickness', 'Measured thickness'], ['bore', 'Bore'], ['rf', 'RF']];
+
+function materialsEditor(initial = []) {
+  const rows = [];
+  const body = el('tbody');
+  const addRow = (m = {}) => {
+    if (rows.length >= 20) return;
+    const inputs = Object.fromEntries(MATERIAL_COLS.map(([k]) => [k, el('input', { value: m[k] || '', maxlength: '120' })]));
+    rows.push(inputs);
+    body.append(el('tr', {}, MATERIAL_COLS.map(([k]) => el('td', {}, inputs[k]))));
+  };
+  initial.forEach(addRow);
+  while (rows.length < 3) addRow();
+  const node = el('div', { class: 'stack' },
+    el('div', { class: 'scroll' }, el('table', { class: 'mat' }, el('thead', {}, el('tr', {}, MATERIAL_COLS.map(([, l]) => el('th', {}, l)))), body)),
+    el('div', {}, el('button', { class: 'btn small', type: 'button', onclick: () => addRow() }, 'Add a line')));
+  const read = () => rows.map((r) => Object.fromEntries(MATERIAL_COLS.map(([k]) => [k, r[k].value.trim()]))).filter((m) => MATERIAL_COLS.some(([k]) => m[k]));
+  return { node, read };
+}
+
 // ---- new job / edit details ----
 
 const FLAG_LABELS = [['rush', 'Rush / overtime'], ['prioritize', 'Prioritize'], ['witness', 'Customer witness'], ['failureAnalysis', 'Failure analysis'], ['nuclear', 'Nuclear 10CFR'], ['litigation', 'Litigation'], ['asme', 'ASME']];
@@ -319,11 +347,14 @@ export async function renderNewJob({ view, nav }) {
   const deptBoxes = options.departments.map((d) => el('input', { type: 'checkbox', value: d }));
   const ops = [];
   const opList = el('div', { class: 'stack' });
-  const addOp = () => { const o = { description: el('input', { placeholder: 'Description of operation' }), documentRef: el('input', { placeholder: 'Document reference' }) }; ops.push(o); opList.append(el('div', { class: 'grid' }, o.description, o.documentRef)); };
+  const addOp = () => { if (ops.length >= 13) return; const o = { description: el('input', { placeholder: 'Description of operation' }), documentRef: el('input', { placeholder: 'Document reference' }) }; ops.push(o); opList.append(el('div', { class: 'grid' }, o.description, o.documentRef)); };
   addOp();
   const opCard = card('Operations (welding)', opList, el('div', {}, el('button', { class: 'btn', type: 'button', onclick: addOp }, 'Add another step')));
   opCard.hidden = true;
-  type.addEventListener('change', () => { opCard.hidden = type.value !== 'welding'; });
+  type.addEventListener('change', () => { opCard.hidden = type.value !== 'welding'; matCard.hidden = type.value !== 'welding'; });
+  const mats = materialsEditor();
+  const matCard = card('Material identification (ASME only)', el('p', { class: 'hint' }, 'Prints on page 2 of the welding traveler when ASME is ticked.'), mats.node);
+  matCard.hidden = true;
   const copies = el('input', { type: 'number', min: '1', max: '20', value: '1', inputmode: 'numeric' });
   const out = el('div');
   const save = el('button', { class: 'btn primary', type: 'submit' }, 'Create job');
@@ -336,6 +367,7 @@ export async function renderNewJob({ view, nav }) {
           jobType: type.value, customer: customer.value, ...fields.read(), form: editor.read(), copies: Number(copies.value) || 1,
           departments: deptBoxes.filter((b) => b.checked).map((b) => b.value),
           operations: type.value === 'welding' ? ops.map((o) => ({ description: o.description.value, documentRef: o.documentRef.value })) : [],
+          materials: type.value === 'welding' ? mats.read() : [],
         });
         if (r.jobs.length === 1) { nav(`job/${r.id}`); return; }
         clear(view);
@@ -352,7 +384,7 @@ export async function renderNewJob({ view, nav }) {
     el('div', { class: 'grid' }, el('label', { class: 'f' }, 'Kind of job', type), el('label', { class: 'f' }, 'Customer', customer, customers)),
     fields.nodes),
   card('Tests required', el('p', { class: 'hint' }, 'Laid out like the traveler: tick the boxes and fill in the same blanks.'), editor.node),
-  opCard,
+  opCard, matCard,
   card('How many coupons?', el('p', { class: 'hint' }, 'When one request covers several coupons (for example one per welder), enter how many. Each gets its own job with the details above.'),
     el('div', { class: 'grid' }, el('label', { class: 'f' }, 'Jobs to create', copies))),
   card('Departments', el('p', { class: 'hint' }, 'Departments with a test above are added automatically. Tick any others that need to see this job (the traveler\'s manual department selection).'),
@@ -366,12 +398,14 @@ export async function renderEditJob({ view, nav }, id) {
   if (!canManage) { add(view, msg('Only office staff can edit job details.')); return; }
   const fields = detailFields(job);
   const extra = { letter: el('input', { value: job.letter, maxlength: '10' }), reviewed: el('input', { value: job.reviewed }), outsideServices: el('input', { value: job.outsideServices }), billed: el('input', { value: job.billed }) };
+  const full = await api('GET', `/api/jobs/${id}`);
+  const mats = job.jobType === 'welding' ? materialsEditor(full.materials) : null;
   const out = el('div');
   add(view, el('form', {
     class: 'stack', onsubmit: async (e) => {
       e.preventDefault(); clear(out);
       try {
-        await api('PATCH', `/api/jobs/${id}`, { ...fields.read(), ...Object.fromEntries(Object.entries(extra).map(([k, n]) => [k, n.value])) });
+        await api('PATCH', `/api/jobs/${id}`, { ...fields.read(), ...Object.fromEntries(Object.entries(extra).map(([k, n]) => [k, n.value])), ...(mats ? { materials: mats.read() } : {}) });
         nav(`job/${id}`);
       } catch (err) { out.append(msg(err.message)); }
     },
@@ -380,6 +414,7 @@ export async function renderEditJob({ view, nav }, id) {
     el('div', { class: 'grid' },
       el('label', { class: 'f' }, 'Lab Letter', extra.letter), el('label', { class: 'f' }, 'Reviewed', extra.reviewed),
       el('label', { class: 'f' }, 'Outside services', extra.outsideServices), el('label', { class: 'f' }, 'Billed', extra.billed))),
+  mats ? card('Material identification (ASME only)', mats.node) : null,
   out, el('div', { class: 'row' }, el('button', { class: 'btn primary', type: 'submit' }, 'Save'), el('button', { class: 'btn', type: 'button', onclick: () => nav(`job/${id}`) }, 'Cancel'))));
 }
 
@@ -461,7 +496,6 @@ async function drawFiles(cardEl, id, archived) {
 
 const box = (on) => el('span', { class: `tick${on ? ' on' : ''}` }, on ? '✓' : '');
 
-let travelerTemplate = null;
 const usDate = (iso) => (iso ? `${iso.slice(5, 7)}-${iso.slice(8, 10)}-${iso.slice(0, 4)}` : '');
 
 // The values the lab's script writes into the traveler sheet, by cell address.
@@ -482,44 +516,75 @@ function travelerCells(job, form) {
   return v;
 }
 
-function travelerSheet(tpl, values, id) {
-  const table = el('table', { class: 'tv' });
-  const colgroup = el('colgroup');
-  for (const w of tpl.cols) { const c = el('col'); c.style.width = `${w}px`; colgroup.append(c); }
-  table.append(colgroup);
-  const trs = tpl.rows.map((h) => { const tr = el('tr'); tr.style.height = `${h}px`; table.append(tr); return tr; });
-  for (const c of tpl.cells) {
-    const td = el('td');
-    if (c.cs) td.colSpan = c.cs;
-    if (c.rs) td.rowSpan = c.rs;
-    const b = c.b || [0, 0, 0, 0];
-    td.style.borderWidth = b.map((x) => `${x}px`).join(' ');
-    td.style.fontSize = `${c.fs || 13}pt`;
-    if (c.bold) td.style.fontWeight = '700';
-    if (c.u) td.style.textDecoration = 'underline';
-    if (c.ha) td.style.textAlign = c.ha;
-    td.style.verticalAlign = c.va === 'center' ? 'middle' : c.va || 'bottom';
-    if (c.wrap) td.classList.add('tvw');
-    const value = values[c.a];
-    const inTests = c.r >= 16 && c.r <= 41;
-    if (c.chk) {
-      td.classList.add('chk');
-      td.append(el('span', { class: `tvbox${value === true ? ' on' : ''}` }, value === true ? '✓' : ''));
-      if (value === true) td.classList.add('hl');
-    } else if (c.a === 'B2') {
-      td.append(el('img', { class: 'tv-logo', src: '/traveler-logo.png', alt: 'WHL' }));
-    } else if (c.a === 'V43') {
-      td.append(el('img', { class: 'tv-qr', src: `/api/jobs/${id}/qr.svg`, alt: 'QR code: scan to update status' }));
-    } else if (value !== undefined && value !== null && value !== '') {
-      td.textContent = String(value);
-      if (inTests) td.classList.add('hl');
-      if (c.a === 'T3' && /^\d+$/.test(String(value))) td.style.textAlign = 'right';
-    } else if (c.v) {
-      td.textContent = c.v;
+// Draws a template sheet as one table per printed page.
+function travelerSheet(tpl, values, { logo, qr, highlight, numbersRight = [], top = [] } = {}) {
+  const starts = [1, ...(tpl.breaks || [])];
+  return starts.map((first, i) => {
+    const last = (starts[i + 1] || tpl.rows.length + 1) - 1;
+    const table = el('table', { class: `tv${i ? ' tv-next' : ''}` });
+    table.style.width = `${tpl.cols.reduce((a, b) => a + b, 0)}px`;
+    const colgroup = el('colgroup');
+    for (const w of tpl.cols) { const c = el('col'); c.style.width = `${w}px`; colgroup.append(c); }
+    table.append(colgroup);
+    const trs = new Map();
+    for (let r = first; r <= last; r += 1) { const tr = el('tr'); tr.style.height = `${tpl.rows[r - 1]}px`; table.append(tr); trs.set(r, tr); }
+    for (const c of tpl.cells) {
+      if (c.r < first || c.r > last) continue;
+      const td = el('td');
+      if (c.cs) td.colSpan = c.cs;
+      if (c.rs) td.rowSpan = c.rs;
+      td.style.borderWidth = (c.b || [0, 0, 0, 0]).map((x) => `${x}px`).join(' ');
+      td.style.fontSize = `${c.fs || 10}pt`;
+      if (c.bold) td.style.fontWeight = '700';
+      if (c.u) td.style.textDecoration = 'underline';
+      if (c.ha) td.style.textAlign = c.ha;
+      if (c.bg) td.style.background = c.bg;
+      td.style.verticalAlign = c.va === 'center' ? 'middle' : c.va || 'bottom';
+      if (c.wrap) td.classList.add('tvw');
+      const value = values[c.a];
+      if (c.chk) {
+        td.classList.add('chk');
+        td.append(el('span', { class: `tvbox${value === true ? ' on' : ''}` }, value === true ? '✓' : ''));
+        if (value === true) td.classList.add('hl');
+      } else if (c.a === logo) {
+        td.append(el('img', { class: 'tv-logo', src: '/traveler-logo.png', alt: 'WHL' }));
+      } else if (qr && c.a === qr.cell) {
+        td.append(el('img', { class: 'tv-qr', src: qr.src, alt: 'QR code: scan to update status' }));
+      } else if (value !== undefined && value !== null && value !== '') {
+        td.textContent = String(value);
+        if (highlight && highlight(c)) td.classList.add('hl');
+        if (top.includes(c.a)) td.style.verticalAlign = 'top';
+        if (numbersRight.includes(c.a) && /^\d+$/.test(String(value))) td.style.textAlign = 'right';
+      } else if (c.v) {
+        td.textContent = c.v;
+        if (!c.wrap) td.classList.add('tvo'); // labels spill into the empty cells beside them, as in Sheets
+      }
+      trs.get(c.r).append(td);
     }
-    trs[c.r - 1].append(td);
+    return table;
+  });
+}
+
+// The cells the lab's script fills on the welding traveler (and its ASME second page).
+function weldingCells(job, d) {
+  const v = {};
+  const head = (row) => Object.assign(v, {
+    [`E${row}`]: job.customer, [`E${row + 1}`]: job.customerRep, [`E${row + 2}`]: job.poNumber, [`G${row + 3}`]: job.asmeSerial,
+    [`O${row}`]: job.labNumber, [`O${row + 2}`]: usDate(job.receivedOn), [`F${row + 5}`]: job.materialDescription,
+  });
+  head(6);
+  d.operations.forEach((o, i) => { v[`B${18 + i}`] = o.description; v[`H${18 + i}`] = o.documentRef; });
+  if (job.asme) {
+    head(42);
+    d.materials.forEach((m, i) => { const r = 54 + i; Object.assign(v, { [`B${r}`]: m.item, [`F${r}`]: m.heatNumber, [`J${r}`]: m.manufacturer, [`N${r}`]: m.thickness, [`Q${r}`]: m.bore, [`R${r}`]: m.rf }); });
   }
-  return table;
+  return v;
+}
+
+const templates = {};
+async function template(name) {
+  if (!templates[name]) templates[name] = await (await fetch(`/traveler-${name}.json`)).json();
+  return templates[name];
 }
 
 export async function renderPrint({ view, nav }, id) {
@@ -530,32 +595,14 @@ export async function renderPrint({ view, nav }, id) {
     el('button', { class: 'btn small', type: 'button', onclick: () => nav(`job/${id}`) }, '‹ Back to job'),
     el('div', { class: 'grow' }),
     el('button', { class: 'btn primary', type: 'button', onclick: () => window.print() }, 'Print'));
-  if (job.jobType !== 'welding') {
-    if (!travelerTemplate) travelerTemplate = await (await fetch('/traveler-template.json')).json();
-    add(view, bar, el('div', { class: 'tv-page' }, travelerSheet(travelerTemplate, travelerCells(job, d.form), id)));
-    return;
+  let sheets;
+  if (job.jobType === 'welding') {
+    sheets = travelerSheet(await template(job.asme ? 'asme' : 'welding'), weldingCells(job, d), { top: ['F11', 'F47'] });
+  } else {
+    const values = travelerCells(job, d.form);
+    sheets = travelerSheet(await template('template'), values, {
+      logo: 'B2', qr: { cell: 'V43', src: `/api/jobs/${id}/qr.svg` }, highlight: (c) => c.r >= 16 && c.r <= 41, numbersRight: ['T3'],
+    });
   }
-  const yesNo = (v) => el('span', { class: 'yn' }, box(v), 'Yes ', box(!v), 'No');
-  const field = (k, v) => el('div', { class: 'pf' }, el('span', {}, k), el('b', {}, v || ''));
-  add(view, bar,
-    el('article', { class: 'sheet' },
-      el('header', { class: 'sheet-head' },
-        el('div', {}, el('img', { class: 'sheet-logo', src: '/logo.svg', alt: 'WH Labs' }), el('h1', {}, 'Welding Traveler')),
-        el('div', { class: 'sheet-id' },
-          field('WHL Lab No.:', job.labNumber), field('Report No.:', job.reportNumber),
-          job.letter ? el('div', { class: 'sheet-letter' }, job.letter) : null),
-        el('div', { class: 'sheet-qr' }, el('img', { src: `/api/jobs/${id}/qr.svg`, alt: 'QR code for this job' }), el('span', {}, 'Scan to update status'))),
-      el('div', { class: 'sheet-grid' },
-        field('Customer:', job.customer), field('Customer Email:', job.customerEmail),
-        field('Customer Rep:', job.customerRep), field('WHL Test Spvr.:', job.testSupervisor),
-        field('P.O. Number:', job.poNumber), field('Date:', shortDate(job.receivedOn)),
-        field('Tag/Job No.:', job.tagNumber), field('Due Date:', shortDate(job.dueOn)),
-        el('div', { class: 'pf' }, el('span', {}, 'Customer Witness:'), yesNo(job.witness)), el('div', { class: 'pf' }, el('span', {}, 'Nuclear 10CFR Applies:'), yesNo(job.nuclear)),
-        el('div', { class: 'pf' }, el('span', {}, 'Failure Analysis:'), yesNo(job.failureAnalysis)), el('div', { class: 'pf' }, el('span', {}, 'Overtime/Rush:'), yesNo(job.rush)),
-        job.asme ? field('ASME Serial No.:', job.asmeSerial || 'Yes') : el('div', { class: 'pf' }), el('div', { class: 'pf' }, el('span', {}, 'Litigation:'), yesNo(job.litigation))),
-      el('div', { class: 'pf wide' }, el('span', {}, 'Material Description:'), el('b', {}, job.materialDescription)),
-      d.operations.length ? el('table', { class: 'sheet-table' },
-        el('thead', {}, el('tr', {}, ['OP', 'DESCRIPTION OF OPERATION', 'DOCUMENT REFERENCE', 'DONE BY', 'DATE'].map((h) => el('th', {}, h)))),
-        el('tbody', {}, d.operations.map((o) => el('tr', { class: 'asked' }, el('td', {}, o.seq), el('td', {}, o.description), el('td', {}, o.documentRef), el('td', {}), el('td', {}))))) : null,
-      el('div', { class: 'pf wide remarks' }, el('span', {}, 'REMARKS:'), el('b', {}, job.remarks))));
+  add(view, bar, el('div', { class: `tv-page ${job.jobType !== 'welding' ? 'tv-process' : job.asme ? 'tv-asme' : 'tv-weld'}` }, sheets));
 }

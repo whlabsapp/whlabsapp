@@ -22,6 +22,15 @@ function requireManage(req, res, next) {
   });
 }
 
+// Material identification rows for ASME welding jobs. Returns null if malformed.
+const MATERIAL_KEYS = ['item', 'heatNumber', 'manufacturer', 'thickness', 'bore', 'rf'];
+function cleanMaterials(input) {
+  if (input === undefined || input === null) return [];
+  if (!Array.isArray(input)) return null;
+  const rows = input.map((m) => Object.fromEntries(MATERIAL_KEYS.map((k) => [k, text(m?.[k], 120)]))).filter((m) => MATERIAL_KEYS.some((k) => m[k]));
+  return rows.length > 20 ? null : rows;
+}
+
 const FLAGS = ['rush', 'prioritize', 'witness', 'failure_analysis', 'nuclear', 'litigation', 'asme'];
 const camel = (s) => s.replace(/_(\w)/g, (m, c) => c.toUpperCase());
 
@@ -129,7 +138,9 @@ export function jobRoutes({ pool }) {
     const operations = Array.isArray(b.operations)
       ? b.operations.map((o) => ({ description: text(o?.description, 500), documentRef: text(o?.documentRef, 300) })).filter((o) => o.description)
       : [];
-    if (operations.length > 50) return res.status(400).json({ error: 'Too many operations.' });
+    if (operations.length > 13) return res.status(400).json({ error: 'The welding traveler has 13 operation lines.' });
+    const materials = jobType === 'welding' ? cleanMaterials(b.materials) : [];
+    if (materials === null) return res.status(400).json({ error: 'The material identification list is not valid (20 lines at most).' });
     const manual = Array.isArray(b.departments) ? [...new Set(b.departments.map(String))] : [];
     if (!manual.every((d) => JOB_DEPARTMENTS.includes(d))) return res.status(400).json({ error: 'Pick departments from the list.' });
 
@@ -154,13 +165,13 @@ export function jobRoutes({ pool }) {
         `INSERT INTO jobs (lab_number, report_number, is_test, job_type, customer_id, customer_rep, customer_email,
            customer_phone, po_number, tag_number, material_description, received_on, due_on,
            rush, prioritize, witness, failure_analysis, nuclear, litigation, asme, asme_serial,
-           test_supervisor, remarks, created_by, letter, form)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)
+           test_supervisor, remarks, created_by, letter, form, materials)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)
          RETURNING id, lab_number, report_number`,
         [n.labNumber, n.reportNumber, n.isTest, jobType, customerId, text(b.customerRep, 120), email,
           text(b.customerPhone, 40), text(b.poNumber, 80), text(b.tagNumber, 120), material, n.receivedOn, dateOrNull(b.dueOn),
           bool(b.rush), bool(b.prioritize), bool(b.witness), bool(b.failureAnalysis), bool(b.nuclear),
-          bool(b.litigation), bool(b.asme), text(b.asmeSerial, 80), text(b.testSupervisor, 80), text(b.remarks, 2000), req.user.id, n.letter, JSON.stringify(form)],
+          bool(b.litigation), bool(b.asme), text(b.asmeSerial, 80), text(b.testSupervisor, 80), text(b.remarks, 2000), req.user.id, n.letter, JSON.stringify(form), JSON.stringify(materials)],
       )).rows[0];
       for (const d of departments) {
         await db.query("INSERT INTO job_departments (job_id, department, status, updated_by) VALUES ($1, $2, 'TO-DO', $3)", [row.id, d, req.user.id]);
@@ -199,6 +210,7 @@ export function jobRoutes({ pool }) {
     res.json({
       job: jobDetail(row),
       form: row.form,
+      materials: row.materials,
       operations: operations.rows.map((o) => ({ id: String(o.id), seq: o.seq, description: o.description, documentRef: o.document_ref, completedAt: o.completed_at, completedBy: o.completed_by_name })),
       notes: notes.rows.map((n) => ({ id: String(n.id), body: n.body, at: n.created_at, by: n.display_name })),
       departments: JOB_DEPARTMENTS.filter((d) => departments.rows.some((r) => r.department === d)).map((d) => {
@@ -238,6 +250,14 @@ export function jobRoutes({ pool }) {
       put('due_on', dateOrNull(b.dueOn));
     }
     for (const column of FLAGS) if (b[camel(column)] !== undefined) put(column, bool(b[camel(column)]));
+    if (b.materials !== undefined) {
+      const materials = cleanMaterials(b.materials);
+      if (materials === null) return res.status(400).json({ error: 'The material identification list is not valid (20 lines at most).' });
+      asked += 1;
+      if (JSON.stringify(materials) !== JSON.stringify(current.materials)) {
+        params.push(JSON.stringify(materials)); sets.push(`materials = $${params.length}`); changed.materials = `${materials.length} line${materials.length === 1 ? '' : 's'}`;
+      }
+    }
     if (asked === 0) return res.status(400).json({ error: 'Nothing to change.' });
     if (sets.length === 0) return res.json({ ok: true });
 

@@ -162,6 +162,18 @@ test('welding jobs carry ordered steps that Welding marks off', async () => {
   assert.deepEqual(d.departments.map((x) => x.department), ['Welding']);
   assert.deepEqual(d.operations.map((o) => [o.seq, o.description]), [[1, 'Fit up'], [2, 'Weld root and fill']]);
 
+  // material identification rides along on ASME welding jobs; empty lines are dropped
+  assert.deepEqual(d.materials, []);
+  const lines = [{ item: 'Shell', heatNumber: 'H88213', manufacturer: 'Nucor', thickness: '0.512"', bore: '7.62"', rf: 'N/A' }, { item: '  ' }, { item: 'Flange', heatNumber: 'F2231' }];
+  assert.equal((await welder.patch(`/api/jobs/${r.json.id}`, { materials: lines })).status, 403);
+  assert.equal((await office.patch(`/api/jobs/${r.json.id}`, { materials: 'lots' })).status, 400);
+  assert.equal((await office.patch(`/api/jobs/${r.json.id}`, { materials: Array.from({ length: 21 }, () => ({ item: 'x' })) })).status, 400);
+  assert.equal((await office.patch(`/api/jobs/${r.json.id}`, { materials: lines })).status, 200);
+  d = (await welder.get(`/api/jobs/${r.json.id}`)).json;
+  assert.deepEqual(d.materials.map((m) => [m.item, m.heatNumber, m.rf]), [['Shell', 'H88213', 'N/A'], ['Flange', 'F2231', '']]);
+  const tooMany = await office.post('/api/jobs', { jobType: 'welding', customer: 'Barr Field Services', materialDescription: 'x-ray spool', operations: Array.from({ length: 14 }, (_, i) => ({ description: `Step ${i + 1}` })) });
+  assert.equal(tooMany.status, 400);
+
   assert.equal((await nde.post(`/api/jobs/${r.json.id}/operations/${d.operations[0].id}`, { done: true })).status, 403);
   assert.equal((await welder.post(`/api/jobs/${r.json.id}/operations/${d.operations[0].id}`, { done: true })).status, 200);
   d = (await welder.get(`/api/jobs/${r.json.id}`)).json;

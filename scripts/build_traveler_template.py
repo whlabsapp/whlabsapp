@@ -1,22 +1,26 @@
 """Turns the lab's Process Traveler template (exported from Google Sheets as .xlsx)
 into public/traveler-template.json, so the app prints the same grid cell for cell.
 
-    python3 scripts/build_traveler_template.py template.xlsx public/traveler-template.json
+    python3 scripts/build_traveler_template.py process.xlsx public/traveler-template.json 46 27 18.75
+    python3 scripts/build_traveler_template.py welding.xlsx public/traveler-welding.json 32 18 15.75
+    python3 scripts/build_traveler_template.py asme.xlsx    public/traveler-asme.json    81 19 15.75 37
 
-Run it again whenever the lab changes the template sheet."""
+Arguments: the .xlsx, the output, last row and last column of the printed area,
+the height (pt) Sheets gives rows with no set height, and optionally the row
+each further page starts on. Run it again whenever the lab changes a template."""
 import json
 import sys
 
 import openpyxl
 from openpyxl.utils import get_column_letter as L
 
-LAST_ROW, LAST_COL = 46, 27          # the printed area: A1:AA46
+LAST_ROW, LAST_COL = int(sys.argv[3]), int(sys.argv[4])
+BREAKS = [int(x) for x in sys.argv[6:]]
 PX_PER_PT = 96 / 72
 BORDER_PX = {None: 0, 'hair': 1, 'thin': 1, 'dotted': 1, 'dashed': 1, 'medium': 2, 'thick': 3, 'double': 3}
 
 ws = openpyxl.load_workbook(sys.argv[1]).active
-# Rows without a set height are auto-sized by Sheets to the 13pt font: 25 px.
-default_h = 18.75
+default_h = float(sys.argv[5])
 cols = [round((ws.column_dimensions[L(c)].width or ws.sheet_format.defaultColWidth or 8.43) * 7 + 5) for c in range(1, LAST_COL + 1)]
 rows = [round((ws.row_dimensions[r].height or default_h) * PX_PER_PT) for r in range(1, LAST_ROW + 1)]
 
@@ -55,8 +59,10 @@ for r in range(1, LAST_ROW + 1):
             out['v'] = f'{v:.3f}'[1:]          # .505 specimen sizes, shown as the sheet shows them
         elif v is not None:
             out['v'] = str(v).replace('&amp;', '&')
+        if cell.fill.fill_type == 'solid' and cell.fill.fgColor.rgb not in (None, '00000000', 'FFFFFFFF') and isinstance(cell.fill.fgColor.rgb, str):
+            out['bg'] = '#' + cell.fill.fgColor.rgb[-6:]
         f, al = cell.font, cell.alignment
-        if f.sz and f.sz != 13: out['fs'] = f.sz
+        out['fs'] = f.sz or 10
         if f.b: out['bold'] = True
         if f.u: out['u'] = True
         if al.horizontal: out['ha'] = al.horizontal
@@ -64,5 +70,5 @@ for r in range(1, LAST_ROW + 1):
         if al.wrap_text or (isinstance(v, str) and '\n' in v): out['wrap'] = True
         cells.append(out)
 
-json.dump({'cols': cols, 'rows': rows, 'cells': cells}, open(sys.argv[2], 'w'), separators=(',', ':'))
+json.dump({'cols': cols, 'rows': rows, 'breaks': BREAKS, 'cells': cells}, open(sys.argv[2], 'w'), separators=(',', ':'))
 print(f'{len(cells)} cells, {sum(cols)} px wide, {sum(rows)} px tall')
