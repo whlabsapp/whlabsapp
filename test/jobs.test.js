@@ -19,7 +19,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicag
 
 const basicJob = (extra = {}) => ({
   customer: 'Gulf Coast Precast', materialDescription: '.5" SA 36 welded plate, 3G', poNumber: '111926', dueOn: '2026-12-04',
-  tests: [{ category: 'NDE', test: 'VT', stage: 'Before PWHT', spec: 'ASME IX QW-194' }, { category: 'Bends', test: 'Side', quantity: '2' }],
+  form: { 'nde.before.VT': true, 'nde.before.spec': 'ASME IX QW-194', 'bends.side': '2' },
   ...extra,
 });
 
@@ -29,8 +29,8 @@ test('only office or admin can create a job; the request is checked', async () =
   assert.equal((await office.post('/api/jobs', basicJob({ customer: '' }))).status, 400);
   assert.equal((await office.post('/api/jobs', basicJob({ materialDescription: '' }))).status, 400);
   assert.equal((await office.post('/api/jobs', basicJob({ dueOn: '12/04/2026' }))).status, 400);
-  assert.equal((await office.post('/api/jobs', basicJob({ tests: [{ category: 'NDE', test: 'Sniff test' }] }))).status, 400);
-  assert.equal((await office.post('/api/jobs', basicJob({ tests: [] }))).status, 400);
+  assert.equal((await office.post('/api/jobs', basicJob({ form: { 'nde.before.SNIFF': true } }))).status, 400);
+  assert.equal((await office.post('/api/jobs', basicJob({ form: { 'nde.before.VT': false, 'bends.side': '  ' } }))).status, 400);
   assert.equal((await office.post('/api/jobs', basicJob({ customerEmail: 'not-an-email' }))).status, 400);
 });
 
@@ -47,8 +47,7 @@ test('before go-live, jobs get practice numbers that cannot be confused with rea
   assert.equal(d.job.customer, 'Gulf Coast Precast');
   assert.equal(d.job.dueOn, '2026-12-04');
   assert.deepEqual(d.departments.map((x) => [x.department, x.status]), [['NDE', 'TO-DO'], ['Mechanical', 'TO-DO']]);
-  assert.equal(d.tests.length, 2);
-  assert.equal(d.tests[0].spec, 'ASME IX QW-194');
+  assert.deepEqual(d.form, { 'nde.before.VT': true, 'nde.before.spec': 'ASME IX QW-194', 'bends.side': '2' });
 });
 
 test('going live continues the report number from the spreadsheet and only moves forward', async () => {
@@ -114,21 +113,33 @@ test('department status: techs change their own department, the office any', asy
   assert.deepEqual(moves.map((m) => m.detail.to), ['COMPLETE', 'IN PROGRESS']);
 });
 
-test('adding a test puts the department back on the list', async () => {
-  assert.equal((await nde.post(`/api/jobs/${jobId}/tests`, { category: 'NDE', test: 'LP' })).status, 403);
-  assert.equal((await office.post(`/api/jobs/${jobId}/tests`, { category: 'NDE', test: 'LP', spec: 'QW-195' })).status, 201);
-  assert.equal((await office.post(`/api/jobs/${jobId}/tests`, { category: 'Hardness', test: 'HV', details: 'min 11 readings' })).status, 201);
+test('changing the tests puts a department back on its list', async () => {
+  const base = { 'nde.before.VT': true, 'nde.before.spec': 'ASME IX QW-194', 'bends.side': '2' };
+  assert.equal((await nde.put(`/api/jobs/${jobId}/form`, { form: base })).status, 403);
+  assert.equal((await office.put(`/api/jobs/${jobId}/form`, { form: { nope: true } })).status, 400);
+  // NDE had finished; a new NDE box, a custom chemistry element and a hardness scale are added
+  assert.equal((await office.put(`/api/jobs/${jobId}/form`, { form: { ...base, 'nde.before.LP': true, 'hardness.HV': true, 'chem.base.o1': 'Ti', 'heat.spec': 'per WPS' } })).status, 200);
   let d = (await office.get(`/api/jobs/${jobId}`)).json;
-  assert.equal(d.departments.find((x) => x.department === 'NDE').status, 'ADDITIONAL TEST');
-  assert.equal(d.departments.find((x) => x.department === 'Metallurgical').status, 'TO-DO');
-  assert.equal(d.departments.find((x) => x.department === 'Mechanical').status, 'IN PROGRESS');
-  assert.equal(d.tests.length, 4);
-  assert.equal((await office.get('/api/jobs/options')).json.catalog.find((c) => c.category === 'Heat treat').department, 'Mechanical');
+  const status = (name) => d.departments.find((x) => x.department === name)?.status;
+  assert.equal(status('NDE'), 'ADDITIONAL TEST');
+  assert.equal(status('Metallurgical'), 'TO-DO');
+  assert.equal(status('Chemical'), 'TO-DO');
+  assert.equal(status('Mechanical'), 'IN PROGRESS'); // nothing new for them; a heat treat spec alone adds no department
+  assert.equal(d.form['chem.base.o1'], 'Ti');
+  const change = d.activity.find((a) => a.action === 'job.tests_changed');
+  assert.deepEqual(change.detail.added.sort(), ['Chem · Base · Other 1', 'Hardness · HV', 'Heat treat · Spec', 'NDE · Before PWHT · LP']);
 
-  const hv = d.tests.find((t) => t.test === 'HV');
-  assert.equal((await office.delete(`/api/jobs/${jobId}/tests/${hv.id}`)).status, 200);
+  // taking a test off does not move anyone; saving the same thing again records nothing
+  assert.equal((await office.put(`/api/jobs/${jobId}/form`, { form: { ...base, 'nde.before.LP': true, 'chem.base.o1': 'Ti' } })).status, 200);
+  assert.equal((await office.put(`/api/jobs/${jobId}/form`, { form: { ...base, 'nde.before.LP': true, 'chem.base.o1': 'Ti' } })).status, 200);
   d = (await office.get(`/api/jobs/${jobId}`)).json;
-  assert.equal(d.tests.length, 3);
+  assert.equal(status('Metallurgical'), 'TO-DO');
+  assert.equal(d.activity.filter((a) => a.action === 'job.tests_changed').length, 2);
+
+  const fields = (await office.get('/api/jobs/options')).json.fields;
+  assert.equal(fields.length, 97); // the traveler's 97 test columns
+  assert.equal(fields.find((f) => f.key === 'heat.rate').dept, 'Mechanical');
+  assert.deepEqual([fields.find((f) => f.key === 'nde.before.VT').cell, fields.find((f) => f.key === 'bends.side').cell, fields.find((f) => f.key === 'chem.weld.o10').head], ['M16', 'F35', 'U22']);
 });
 
 test('notes can be added by anyone signed in and show who wrote them', async () => {
@@ -199,7 +210,7 @@ test('archive and restore', async () => {
   assert.ok((await nde.get('/api/jobs?archived=1')).json.jobs.some((j) => j.id === jobId));
   // an archived job is frozen
   assert.equal((await nde.post(`/api/jobs/${jobId}/departments/NDE`, { status: 'COMPLETE' })).status, 400);
-  assert.equal((await office.post(`/api/jobs/${jobId}/tests`, { category: 'NDE', test: 'MP' })).status, 404);
+  assert.equal((await office.put(`/api/jobs/${jobId}/form`, { form: { 'nde.before.MP': true } })).status, 404);
 
   assert.equal((await office.post(`/api/jobs/${jobId}/restore`)).status, 200);
   assert.equal((await office.post(`/api/jobs/${jobId}/restore`)).status, 400);

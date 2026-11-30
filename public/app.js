@@ -1,5 +1,5 @@
 import { api, clear, el, when } from './common.js';
-import { renderArchive, renderBoard, renderEditJob, renderJob, renderNewJob, renderPrint, renderSettings } from './jobs.js';
+import { renderArchive, renderBoard, renderEditJob, renderEditTests, renderJob, renderNewJob, renderPrint, renderSettings } from './jobs.js';
 
 const view = document.getElementById('view');
 const tabsEl = document.getElementById('tabs');
@@ -32,6 +32,7 @@ const PAGES = {
   job: { tab: 'jobs', render: (id) => renderJob(ctx, id) },
   edit: { tab: 'jobs', render: (id) => renderEditJob(ctx, id) },
   new: { tab: 'jobs', render: () => renderNewJob(ctx) },
+  tests: { tab: 'jobs', render: (id) => renderEditTests(ctx, id) },
   print: { tab: 'jobs', render: (id) => renderPrint(ctx, id) },
 };
 const isAdmin = () => me.user.roles.includes('admin') && me.session.kind === 'full';

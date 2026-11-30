@@ -7,7 +7,7 @@ before(async () => {
   ctx = await startApp();
   office = await ctx.signedIn({ username: 'jenni', roles: ['office'], displayName: 'Jenni' });
   tech = await ctx.signedIn({ username: 'dustin', roles: ['tech'], department: 'Metallurgical', displayName: 'Dustin' });
-  const r = await office.post('/api/jobs', { customer: 'Titanium Engineers', materialDescription: '2.188" Dia x 1.00" Lg, Sample C', tests: [{ category: 'Hardness', test: 'HR', spec: 'ASTM E18' }] });
+  const r = await office.post('/api/jobs', { customer: 'Titanium Engineers', materialDescription: '2.188" Dia x 1.00" Lg, Sample C', form: { 'hardness.HR': true, 'hardness.spec': 'ASTM E18' } });
   jobId = r.json.id; lab = r.json.labNumber;
 });
 after(async () => { await ctx.stop(); });
@@ -15,9 +15,9 @@ after(async () => { await ctx.stop(); });
 const PDF = Buffer.from('%PDF-1.4\n% a small stand-in for a purchase order\n');
 
 test('one request can create a job per coupon, each with its own numbers and letter', async () => {
-  assert.equal((await office.post('/api/jobs', { customer: 'Konecranes', materialDescription: '1" A36 plate', copies: 0, tests: [{ category: 'Bends', test: 'Side' }] })).status, 400);
-  assert.equal((await office.post('/api/jobs', { customer: 'Konecranes', materialDescription: '1" A36 plate', copies: 21, tests: [{ category: 'Bends', test: 'Side' }] })).status, 400);
-  const r = await office.post('/api/jobs', { customer: 'Konecranes', materialDescription: '1" A36 plate', copies: 8, tests: [{ category: 'Bends', test: 'Side', quantity: '2' }] });
+  assert.equal((await office.post('/api/jobs', { customer: 'Konecranes', materialDescription: '1" A36 plate', copies: 0, form: { 'bends.side': '2' } })).status, 400);
+  assert.equal((await office.post('/api/jobs', { customer: 'Konecranes', materialDescription: '1" A36 plate', copies: 21, form: { 'bends.side': '2' } })).status, 400);
+  const r = await office.post('/api/jobs', { customer: 'Konecranes', materialDescription: '1" A36 plate', copies: 8, form: { 'bends.side': '2' } });
   assert.equal(r.status, 201);
   assert.equal(r.json.jobs.length, 8);
   assert.equal(new Set(r.json.jobs.map((j) => j.labNumber)).size, 8);
@@ -25,7 +25,7 @@ test('one request can create a job per coupon, each with its own numbers and let
   const { rows } = await ctx.pool.query('SELECT letter FROM jobs WHERE id = ANY($1::bigint[]) ORDER BY id', [r.json.jobs.map((j) => j.id)]);
   assert.equal(rows.map((x) => x.letter).join(''), 'BCDEFGHJ');
   const last = (await office.get(`/api/jobs/${r.json.jobs[7].id}`)).json;
-  assert.equal(last.tests[0].quantity, '2');
+  assert.equal(last.form['bends.side'], '2');
   assert.deepEqual(last.departments.map((d) => d.department), ['Mechanical']);
 });
 

@@ -158,16 +158,11 @@ export async function renderJob({ view, nav }, id) {
         : deptChip(x.department, x.status))) : el('div', { class: 'body' }, el('p', { class: 'hint' }, 'No departments on this job.'))));
 
   // tests requested
-  const byDept = options.departments.map((dep) => [dep, d.tests.filter((t) => t.department === dep)]).filter(([, list]) => list.length);
-  add(view, el('section', { class: 'card' }, el('h2', {}, 'Tests requested'),
-    byDept.length ? el('div', { class: 'scroll' }, el('table', {},
-      el('thead', {}, el('tr', {}, ['Dept', 'Test', 'Qty', 'Specification', 'Details', ''].map((h) => el('th', {}, h)))),
-      el('tbody', {}, byDept.flatMap(([dep, list]) => list.map((t) => el('tr', {},
-        el('td', {}, dep), el('td', {}, el('b', {}, t.category === t.test ? t.test : `${t.category}: ${t.test}`), t.stage ? el('div', { class: 'hint' }, t.stage) : null),
-        el('td', {}, t.quantity), el('td', {}, t.spec), el('td', {}, t.details),
-        el('td', {}, d.canManage && !archived ? el('button', { class: 'btn small', type: 'button', onclick: () => reload(() => api('DELETE', `/api/jobs/${id}/tests/${t.id}`)) }, 'Remove') : null)))))))
-      : el('div', { class: 'body' }, el('p', { class: 'hint' }, 'No tests listed.')),
-    d.canManage && !archived ? el('div', { class: 'body' }, testPicker((t) => reload(() => api('POST', `/api/jobs/${id}/tests`, t)), 'Add test')) : null));
+  const summary = testSummary(d.form);
+  view.append(el('section', { class: 'card' }, el('h2', {}, 'Tests requested'),
+    summary.length ? el('div', { class: 'scroll' }, el('table', {}, el('tbody', {}, summary.map(([what, dept, text]) => el('tr', {}, el('th', {}, what), el('td', {}, text), el('td', {}, dept))))))
+      : el('div', { class: 'body' }, el('p', { class: 'hint' }, 'No tests ticked on the traveler.')),
+    d.canManage && !archived ? el('div', { class: 'body' }, el('div', {}, el('button', { class: 'btn', type: 'button', onclick: () => nav(`tests/${id}`) }, 'Change tests'))) : null));
 
   // welding steps
   if (d.operations.length) {
@@ -197,8 +192,7 @@ export async function renderJob({ view, nav }, id) {
     switch (a.action) {
       case 'job.created': return 'Created the job';
       case 'job.department_status': return `${x.department}: ${x.from || 'new'} → ${x.to}`;
-      case 'job.test_added': return `Added test ${x.category}: ${x.test} (${x.department})`;
-      case 'job.test_removed': return `Removed test ${x.category}: ${x.test}`;
+      case 'job.tests_changed': return ['added', 'changed', 'removed'].filter((k) => x[k] && x[k].length).map((k) => `${k[0].toUpperCase()}${k.slice(1)}: ${x[k].join(', ')}`).join('. ') || 'Changed the tests';
       case 'job.operation_done': return `Completed operation ${x.seq}`;
       case 'job.operation_undone': return `Un-ticked operation ${x.seq}`;
       case 'job.note_added': return 'Added a note';
@@ -214,38 +208,72 @@ export async function renderJob({ view, nav }, id) {
     el('tbody', {}, d.activity.map((a) => el('tr', {}, el('td', {}, when(a.at)), el('td', {}, a.userName || '—'), el('td', {}, describe(a)), el('td', {}, a.deviceName || ''))))))));
 }
 
-// ---- picking a test ----
+// ---- the traveler's "tests required" ----
 
-function testPicker(onAdd, label) {
-  const cat = el('select', {}, options.catalog.map((c) => el('option', { value: c.category }, c.category)));
-  const test = el('select');
-  const stage = el('select');
-  const stageWrap = el('label', { class: 'f' }, 'When', stage);
-  const dept = el('select', {}, options.departments.map((d) => el('option', { value: d }, d)));
-  const qty = el('input', { placeholder: 'e.g. 2' });
-  const spec = el('input', { placeholder: 'e.g. ASME IX QW-162' });
-  const details = el('input');
-  const sync = () => {
-    const c = options.catalog.find((x) => x.category === cat.value);
-    clear(test).append(...c.tests.map((t) => el('option', { value: t }, t)));
-    clear(stage).append(...c.stages.map((s) => el('option', { value: s }, s || 'Not specified')));
-    stageWrap.hidden = c.stages.length < 2;
-    dept.value = c.department;
-    details.placeholder = c.hint || 'Anything else the tech needs to know';
+// Fields grouped the way the traveler groups them: section, then row.
+function groupedFields() {
+  const sections = [];
+  for (const f of options.fields) {
+    let sec = sections.find((x) => x.title === f.section);
+    if (!sec) sections.push(sec = { title: f.section, rows: [] });
+    let row = sec.rows.find((x) => x.label === f.row);
+    if (!row) sec.rows.push(row = { label: f.row, fields: [] });
+    row.fields.push(f);
+  }
+  return sections;
+}
+
+// One line per traveler row that has anything asked for: [what, department, detail].
+function testSummary(form) {
+  const out = [];
+  for (const sec of groupedFields()) {
+    for (const row of sec.rows) {
+      const parts = row.fields.filter((f) => form[f.key] !== undefined).map((f) => (f.type === 'check' ? f.label : f.type === 'element' ? form[f.key] : `${f.label}: ${form[f.key]}`));
+      if (parts.length) out.push([[sec.title, row.label].filter(Boolean).join(' · '), row.fields.find((f) => f.dept)?.dept || '', parts.join(', ')]);
+    }
+  }
+  return out;
+}
+
+function formEditor(initial = {}) {
+  const inputs = new Map();
+  const node = el('div', { class: 'tform' }, groupedFields().map((sec) => el('fieldset', {}, el('legend', {}, sec.title),
+    sec.rows.map((row) => el('div', { class: 'trow' },
+      row.label ? el('div', { class: 'trow-label' }, row.label) : null,
+      el('div', { class: 'trow-fields' }, row.fields.map((f) => {
+        if (f.type === 'check') {
+          const box = el('input', { type: 'checkbox', checked: initial[f.key] === true });
+          inputs.set(f.key, box);
+          return el('label', { class: 'tchk' }, box, f.label);
+        }
+        const input = el('input', { value: initial[f.key] || '', maxlength: f.type === 'element' ? '12' : '200', placeholder: f.type === 'element' ? 'Element' : '' });
+        inputs.set(f.key, input);
+        return el('label', { class: `ttext${f.type === 'element' ? ' small' : ''}${/spec|etch|location/i.test(f.label) ? ' wide' : ''}` }, f.type === 'element' ? null : f.label, input);
+      })))))));
+  const read = () => {
+    const form = {};
+    for (const [key, input] of inputs) {
+      if (input.type === 'checkbox') { if (input.checked) form[key] = true; } else if (input.value.trim()) form[key] = input.value.trim();
+    }
+    return form;
   };
-  cat.addEventListener('change', sync);
-  sync();
-  return el('div', { class: 'stack' },
-    el('div', { class: 'grid' },
-      el('label', { class: 'f' }, 'Type', cat), el('label', { class: 'f' }, 'Test', test), stageWrap,
-      el('label', { class: 'f' }, 'Quantity', qty), el('label', { class: 'f' }, 'Specification', spec),
-      el('label', { class: 'f' }, 'Details', details), el('label', { class: 'f' }, 'Department', dept)),
-    el('div', {}, el('button', {
-      class: 'btn', type: 'button', onclick: () => {
-        onAdd({ category: cat.value, test: test.value, stage: stage.value, quantity: qty.value, spec: spec.value, details: details.value, department: dept.value });
-        qty.value = ''; details.value = '';
-      },
-    }, label)));
+  return { node, read };
+}
+
+export async function renderEditTests({ view, nav }, id) {
+  await loadOptions();
+  const d = await api('GET', `/api/jobs/${id}`);
+  if (!d.canManage) { add(view, msg('Only office staff can change the tests.')); return; }
+  const editor = formEditor(d.form);
+  const out = el('div');
+  add(view, el('form', {
+    class: 'stack', onsubmit: async (e) => {
+      e.preventDefault(); clear(out);
+      try { await api('PUT', `/api/jobs/${id}/form`, { form: editor.read() }); nav(`job/${id}`); } catch (err) { out.append(msg(err.message)); }
+    },
+  },
+  card(`Tests required: ${d.job.labNumber}`, el('p', { class: 'hint' }, 'Laid out like the traveler. A department that gains work goes back on its list; one that had finished is marked ADDITIONAL TEST.'), editor.node),
+  out, el('div', { class: 'row' }, el('button', { class: 'btn primary', type: 'submit' }, 'Save'), el('button', { class: 'btn', type: 'button', onclick: () => nav(`job/${id}`) }, 'Cancel'))));
 }
 
 // ---- new job / edit details ----
@@ -287,16 +315,7 @@ export async function renderNewJob({ view, nav }) {
   const customer = el('input', { list: 'customers', autocomplete: 'off' });
   const customers = el('datalist', { id: 'customers' }, options.customers.map((c) => el('option', { value: c })));
   const fields = detailFields();
-  const tests = [];
-  const testList = el('div');
-  const drawTests = () => {
-    clear(testList).append(tests.length ? el('table', {}, el('tbody', {}, tests.map((t, i) => el('tr', {},
-      el('td', {}, t.department), el('td', {}, el('b', {}, t.category === t.test ? t.test : `${t.category}: ${t.test}`), t.stage ? ` (${t.stage})` : ''),
-      el('td', {}, t.quantity), el('td', {}, t.spec), el('td', {}, t.details),
-      el('td', {}, el('button', { class: 'btn small', type: 'button', onclick: () => { tests.splice(i, 1); drawTests(); } }, 'Remove'))))))
-      : el('p', { class: 'hint' }, 'No tests added yet.'));
-  };
-  drawTests();
+  const editor = formEditor();
   const deptBoxes = options.departments.map((d) => el('input', { type: 'checkbox', value: d }));
   const ops = [];
   const opList = el('div', { class: 'stack' });
@@ -314,7 +333,7 @@ export async function renderNewJob({ view, nav }) {
       e.preventDefault(); clear(out); save.disabled = true;
       try {
         const r = await api('POST', '/api/jobs', {
-          jobType: type.value, customer: customer.value, ...fields.read(), tests, copies: Number(copies.value) || 1,
+          jobType: type.value, customer: customer.value, ...fields.read(), form: editor.read(), copies: Number(copies.value) || 1,
           departments: deptBoxes.filter((b) => b.checked).map((b) => b.value),
           operations: type.value === 'welding' ? ops.map((o) => ({ description: o.description.value, documentRef: o.documentRef.value })) : [],
         });
@@ -332,11 +351,11 @@ export async function renderNewJob({ view, nav }) {
     options.numbering.live ? null : msg('Practice mode: this job will get a TEST number.', 'warn'),
     el('div', { class: 'grid' }, el('label', { class: 'f' }, 'Kind of job', type), el('label', { class: 'f' }, 'Customer', customer, customers)),
     fields.nodes),
-  card('Tests requested', testList, testPicker((t) => { tests.push(t); drawTests(); }, 'Add test to this job')),
+  card('Tests required', el('p', { class: 'hint' }, 'Laid out like the traveler: tick the boxes and fill in the same blanks.'), editor.node),
   opCard,
   card('How many coupons?', el('p', { class: 'hint' }, 'When one request covers several coupons (for example one per welder), enter how many. Each gets its own job with the details above.'),
     el('div', { class: 'grid' }, el('label', { class: 'f' }, 'Jobs to create', copies))),
-  card('Departments', el('p', { class: 'hint' }, 'Departments with a test above are added automatically. Tick any others that need to see this job.'),
+  card('Departments', el('p', { class: 'hint' }, 'Departments with a test above are added automatically. Tick any others that need to see this job (the traveler\'s manual department selection).'),
     el('div', { class: 'checks' }, options.departments.map((d, i) => el('label', {}, deptBoxes[i], d)))),
   out, el('div', { class: 'row' }, save, el('button', { class: 'btn', type: 'button', onclick: () => nav('jobs') }, 'Cancel'))));
 }
@@ -442,37 +461,86 @@ async function drawFiles(cardEl, id, archived) {
 
 const box = (on) => el('span', { class: `tick${on ? ' on' : ''}` }, on ? '✓' : '');
 
+let travelerTemplate = null;
+const usDate = (iso) => (iso ? `${iso.slice(5, 7)}-${iso.slice(8, 10)}-${iso.slice(0, 4)}` : '');
+
+// The values the lab's script writes into the traveler sheet, by cell address.
+function travelerCells(job, form) {
+  const v = {
+    F4: job.customer, F5: job.customerRep, F6: job.poNumber, F7: job.tagNumber, C12: job.letter,
+    T2: job.labNumber, T3: job.reportNumber, T4: job.customerEmail, T5: job.testSupervisor, T6: usDate(job.receivedOn), T7: usDate(job.dueOn),
+    F11: job.materialDescription, E43: job.remarks,
+  };
+  const yesNo = (flag, yes, no) => { v[flag ? yes : no] = true; };
+  yesNo(job.witness, 'F8', 'H8'); yesNo(job.failureAnalysis, 'F9', 'H9');
+  yesNo(job.nuclear, 'V8', 'X8'); yesNo(job.rush, 'V9', 'X9'); yesNo(job.litigation, 'V10', 'X10');
+  for (const f of options.fields) {
+    const value = form[f.key];
+    if (value === undefined) continue;
+    if (f.type === 'element') { v[f.cell] = true; v[f.head] = value; } else v[f.cell] = value;
+  }
+  return v;
+}
+
+function travelerSheet(tpl, values, id) {
+  const table = el('table', { class: 'tv' });
+  const colgroup = el('colgroup');
+  for (const w of tpl.cols) { const c = el('col'); c.style.width = `${w}px`; colgroup.append(c); }
+  table.append(colgroup);
+  const trs = tpl.rows.map((h) => { const tr = el('tr'); tr.style.height = `${h}px`; table.append(tr); return tr; });
+  for (const c of tpl.cells) {
+    const td = el('td');
+    if (c.cs) td.colSpan = c.cs;
+    if (c.rs) td.rowSpan = c.rs;
+    const b = c.b || [0, 0, 0, 0];
+    td.style.borderWidth = b.map((x) => `${x}px`).join(' ');
+    td.style.fontSize = `${c.fs || 13}pt`;
+    if (c.bold) td.style.fontWeight = '700';
+    if (c.u) td.style.textDecoration = 'underline';
+    if (c.ha) td.style.textAlign = c.ha;
+    td.style.verticalAlign = c.va === 'center' ? 'middle' : c.va || 'bottom';
+    if (c.wrap) td.classList.add('tvw');
+    const value = values[c.a];
+    const inTests = c.r >= 16 && c.r <= 41;
+    if (c.chk) {
+      td.classList.add('chk');
+      td.append(el('span', { class: `tvbox${value === true ? ' on' : ''}` }, value === true ? '✓' : ''));
+      if (value === true) td.classList.add('hl');
+    } else if (c.a === 'B2') {
+      td.append(el('img', { class: 'tv-logo', src: '/traveler-logo.png', alt: 'WHL' }));
+    } else if (c.a === 'V43') {
+      td.append(el('img', { class: 'tv-qr', src: `/api/jobs/${id}/qr.svg`, alt: 'QR code: scan to update status' }));
+    } else if (value !== undefined && value !== null && value !== '') {
+      td.textContent = String(value);
+      if (inTests) td.classList.add('hl');
+      if (c.a === 'T3' && /^\d+$/.test(String(value))) td.style.textAlign = 'right';
+    } else if (c.v) {
+      td.textContent = c.v;
+    }
+    trs[c.r - 1].append(td);
+  }
+  return table;
+}
+
 export async function renderPrint({ view, nav }, id) {
   await loadOptions();
   const d = await api('GET', `/api/jobs/${id}`);
   const { job } = d;
+  const bar = el('div', { class: 'row noprint' },
+    el('button', { class: 'btn small', type: 'button', onclick: () => nav(`job/${id}`) }, '‹ Back to job'),
+    el('div', { class: 'grow' }),
+    el('button', { class: 'btn primary', type: 'button', onclick: () => window.print() }, 'Print'));
+  if (job.jobType !== 'welding') {
+    if (!travelerTemplate) travelerTemplate = await (await fetch('/traveler-template.json')).json();
+    add(view, bar, el('div', { class: 'tv-page' }, travelerSheet(travelerTemplate, travelerCells(job, d.form), id)));
+    return;
+  }
   const yesNo = (v) => el('span', { class: 'yn' }, box(v), 'Yes ', box(!v), 'No');
   const field = (k, v) => el('div', { class: 'pf' }, el('span', {}, k), el('b', {}, v || ''));
-
-  const rows = [];
-  for (const c of options.catalog) {
-    const mine = d.tests.filter((t) => t.category === c.category);
-    const stages = c.stages.length > 1 ? c.stages.filter(Boolean) : [''];
-    for (const stage of stages) {
-      const here = mine.filter((t) => (c.stages.length > 1 ? (t.stage || stages[0]) === stage : true));
-      rows.push(el('tr', { class: here.length ? 'asked' : '' },
-        el('th', {}, c.category.toUpperCase(), stage ? el('div', { class: 'sub' }, stage) : null),
-        el('td', {}, c.tests.map((t) => el('span', { class: 'opt' }, box(here.some((x) => x.test === t)), c.tests.length === 1 ? '' : t))),
-        el('td', {}, [...new Set(here.map((t) => t.quantity).filter(Boolean))].join(', ')),
-        el('td', {}, [...new Set(here.map((t) => t.spec).filter(Boolean))].join('; ')),
-        el('td', {}, [...new Set(here.map((t) => t.details).filter(Boolean))].join('; ')),
-        el('td', {}), el('td', {})));
-    }
-  }
-
-  add(view,
-    el('div', { class: 'row noprint' },
-      el('button', { class: 'btn small', type: 'button', onclick: () => nav(`job/${id}`) }, '‹ Back to job'),
-      el('div', { class: 'grow' }),
-      el('button', { class: 'btn primary', type: 'button', onclick: () => window.print() }, 'Print')),
+  add(view, bar,
     el('article', { class: 'sheet' },
       el('header', { class: 'sheet-head' },
-        el('div', {}, el('img', { class: 'sheet-logo', src: '/logo.svg', alt: 'WH Labs' }), el('h1', {}, job.jobType === 'welding' ? 'Welding Traveler' : 'Process Traveler')),
+        el('div', {}, el('img', { class: 'sheet-logo', src: '/logo.svg', alt: 'WH Labs' }), el('h1', {}, 'Welding Traveler')),
         el('div', { class: 'sheet-id' },
           field('WHL Lab No.:', job.labNumber), field('Report No.:', job.reportNumber),
           job.letter ? el('div', { class: 'sheet-letter' }, job.letter) : null),
@@ -486,11 +554,8 @@ export async function renderPrint({ view, nav }, id) {
         el('div', { class: 'pf' }, el('span', {}, 'Failure Analysis:'), yesNo(job.failureAnalysis)), el('div', { class: 'pf' }, el('span', {}, 'Overtime/Rush:'), yesNo(job.rush)),
         job.asme ? field('ASME Serial No.:', job.asmeSerial || 'Yes') : el('div', { class: 'pf' }), el('div', { class: 'pf' }, el('span', {}, 'Litigation:'), yesNo(job.litigation))),
       el('div', { class: 'pf wide' }, el('span', {}, 'Material Description:'), el('b', {}, job.materialDescription)),
-      job.jobType === 'welding' && d.operations.length ? el('table', { class: 'sheet-table' },
+      d.operations.length ? el('table', { class: 'sheet-table' },
         el('thead', {}, el('tr', {}, ['OP', 'DESCRIPTION OF OPERATION', 'DOCUMENT REFERENCE', 'DONE BY', 'DATE'].map((h) => el('th', {}, h)))),
         el('tbody', {}, d.operations.map((o) => el('tr', { class: 'asked' }, el('td', {}, o.seq), el('td', {}, o.description), el('td', {}, o.documentRef), el('td', {}), el('td', {}))))) : null,
-      el('table', { class: 'sheet-table' },
-        el('thead', {}, el('tr', {}, ['TESTS REQUIRED', '', 'QTY', 'SPEC', 'DETAILS', 'DONE BY', 'DATE'].map((h) => el('th', {}, h)))),
-        el('tbody', {}, rows)),
       el('div', { class: 'pf wide remarks' }, el('span', {}, 'REMARKS:'), el('b', {}, job.remarks))));
 }

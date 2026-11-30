@@ -1,7 +1,7 @@
 // Jobs: the board, department queues, the on-screen traveler, archive.
 import express from 'express';
 import { audit } from '../audit.js';
-import { DEPARTMENT_STATUSES, JOB_DEPARTMENTS, OPEN_STATUSES, TEST_CATALOG } from '../catalog.js';
+import { cleanForm, DEPARTMENT_STATUSES, describeField, formDepartments, JOB_DEPARTMENTS, OPEN_STATUSES, TRAVELER_FIELDS } from '../catalog.js';
 import { withTransaction } from '../db.js';
 import { issueNumbers, numberingState, setNextReportNumber } from '../numbering.js';
 import { requireAdmin, requireSettled } from '../session.js';
@@ -77,22 +77,6 @@ const JOB_SELECT = `
          COALESCE((SELECT jsonb_object_agg(d.department, d.status) FROM job_departments d WHERE d.job_id = j.id), '{}'::jsonb) AS departments
   FROM jobs j JOIN customers c ON c.id = j.customer_id JOIN users u ON u.id = j.created_by`;
 
-function cleanTests(input) {
-  if (input === undefined) return [];
-  if (!Array.isArray(input) || input.length > 200) return null;
-  const out = [];
-  for (const t of input) {
-    const entry = TEST_CATALOG.find((c) => c.category === t?.category);
-    if (!entry || !entry.tests.includes(t.test)) return null;
-    const department = t.department === undefined || t.department === '' ? entry.department : t.department;
-    if (!JOB_DEPARTMENTS.includes(department)) return null;
-    const stage = text(t.stage, 40);
-    if (!entry.stages.includes(stage)) return null;
-    out.push({ department, category: entry.category, test: t.test, stage, quantity: text(t.quantity, 40), spec: text(t.spec, 300), details: text(t.details, 1000) });
-  }
-  return out;
-}
-
 export function jobRoutes({ pool }) {
   const router = express.Router();
   router.use('/api/jobs', requireSettled);
@@ -103,7 +87,7 @@ export function jobRoutes({ pool }) {
       departments: JOB_DEPARTMENTS,
       statuses: DEPARTMENT_STATUSES,
       openStatuses: OPEN_STATUSES,
-      catalog: TEST_CATALOG,
+      fields: TRAVELER_FIELDS,
       customers,
       canManage: canManage(req.user),
       myDepartment: JOB_DEPARTMENTS.includes(req.user.department) ? req.user.department : null,
@@ -140,8 +124,8 @@ export function jobRoutes({ pool }) {
     if (b.dueOn && !dateOrNull(b.dueOn)) return res.status(400).json({ error: 'The due date is not a valid date.' });
     const email = text(b.customerEmail, 200);
     if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: 'Check the customer email address.' });
-    const tests = cleanTests(b.tests);
-    if (tests === null) return res.status(400).json({ error: 'One of the tests is not on the list.' });
+    const form = cleanForm(b.form);
+    if (form === null) return res.status(400).json({ error: 'One of the tests is not on the traveler.' });
     const operations = Array.isArray(b.operations)
       ? b.operations.map((o) => ({ description: text(o?.description, 500), documentRef: text(o?.documentRef, 300) })).filter((o) => o.description)
       : [];
@@ -149,9 +133,9 @@ export function jobRoutes({ pool }) {
     const manual = Array.isArray(b.departments) ? [...new Set(b.departments.map(String))] : [];
     if (!manual.every((d) => JOB_DEPARTMENTS.includes(d))) return res.status(400).json({ error: 'Pick departments from the list.' });
 
-    const departments = new Set([...manual, ...tests.map((t) => t.department)]);
+    const departments = new Set([...manual, ...formDepartments(form)]);
     if (jobType === 'welding') departments.add('Welding');
-    if (departments.size === 0) return res.status(400).json({ error: 'Add at least one test, or tick a department.' });
+    if (departments.size === 0) return res.status(400).json({ error: 'Tick at least one test, or tick a department.' });
 
     // One request often covers several coupons; each gets its own job, numbers and letter.
     const copies = b.copies === undefined ? 1 : Number(b.copies);
@@ -170,24 +154,16 @@ export function jobRoutes({ pool }) {
         `INSERT INTO jobs (lab_number, report_number, is_test, job_type, customer_id, customer_rep, customer_email,
            customer_phone, po_number, tag_number, material_description, received_on, due_on,
            rush, prioritize, witness, failure_analysis, nuclear, litigation, asme, asme_serial,
-           test_supervisor, remarks, created_by, letter)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
+           test_supervisor, remarks, created_by, letter, form)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)
          RETURNING id, lab_number, report_number`,
         [n.labNumber, n.reportNumber, n.isTest, jobType, customerId, text(b.customerRep, 120), email,
           text(b.customerPhone, 40), text(b.poNumber, 80), text(b.tagNumber, 120), material, n.receivedOn, dateOrNull(b.dueOn),
           bool(b.rush), bool(b.prioritize), bool(b.witness), bool(b.failureAnalysis), bool(b.nuclear),
-          bool(b.litigation), bool(b.asme), text(b.asmeSerial, 80), text(b.testSupervisor, 80), text(b.remarks, 2000), req.user.id, n.letter],
+          bool(b.litigation), bool(b.asme), text(b.asmeSerial, 80), text(b.testSupervisor, 80), text(b.remarks, 2000), req.user.id, n.letter, JSON.stringify(form)],
       )).rows[0];
       for (const d of departments) {
         await db.query("INSERT INTO job_departments (job_id, department, status, updated_by) VALUES ($1, $2, 'TO-DO', $3)", [row.id, d, req.user.id]);
-      }
-      let i = 0;
-      for (const t of tests) {
-        await db.query(
-          `INSERT INTO job_tests (job_id, department, category, test, stage, quantity, spec, details, position, created_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-          [row.id, t.department, t.category, t.test, t.stage, t.quantity, t.spec, t.details, i++, req.user.id],
-        );
       }
       let seq = 1;
       for (const o of operations) {
@@ -209,8 +185,7 @@ export function jobRoutes({ pool }) {
     if (!isId(req.params.id)) return res.status(404).json({ error: 'No such job.' });
     const row = (await pool.query(`${JOB_SELECT} WHERE j.id = $1`, [req.params.id])).rows[0];
     if (!row) return res.status(404).json({ error: 'No such job.' });
-    const [tests, operations, notes, departments, activity] = await Promise.all([
-      pool.query('SELECT * FROM job_tests WHERE job_id = $1 ORDER BY position, id', [row.id]),
+    const [operations, notes, departments, activity] = await Promise.all([
       pool.query(`SELECT o.*, u.display_name AS completed_by_name FROM job_operations o
                   LEFT JOIN users u ON u.id = o.completed_by WHERE o.job_id = $1 ORDER BY o.seq`, [row.id]),
       pool.query(`SELECT n.id, n.body, n.created_at, u.display_name FROM job_notes n JOIN users u ON u.id = n.user_id
@@ -223,7 +198,7 @@ export function jobRoutes({ pool }) {
     ]);
     res.json({
       job: jobDetail(row),
-      tests: tests.rows.map((t) => ({ id: String(t.id), department: t.department, category: t.category, test: t.test, stage: t.stage, quantity: t.quantity, spec: t.spec, details: t.details })),
+      form: row.form,
       operations: operations.rows.map((o) => ({ id: String(o.id), seq: o.seq, description: o.description, documentRef: o.document_ref, completedAt: o.completed_at, completedBy: o.completed_by_name })),
       notes: notes.rows.map((n) => ({ id: String(n.id), body: n.body, at: n.created_at, by: n.display_name })),
       departments: JOB_DEPARTMENTS.filter((d) => departments.rows.some((r) => r.department === d)).map((d) => {
@@ -324,46 +299,37 @@ export function jobRoutes({ pool }) {
     res.status(201).json({ ok: true });
   });
 
-  router.post('/api/jobs/:id/tests', requireManage, async (req, res) => {
+  // Changing what is asked for. A department that gains work goes back on its list.
+  router.put('/api/jobs/:id/form', requireManage, async (req, res) => {
     if (!isId(req.params.id)) return res.status(404).json({ error: 'No such job.' });
-    const tests = cleanTests([req.body]);
-    if (!tests) return res.status(400).json({ error: 'That test is not on the list.' });
-    const t = tests[0];
+    const form = cleanForm(req.body?.form);
+    if (form === null) return res.status(400).json({ error: 'One of the tests is not on the traveler.' });
     const result = await withTransaction(pool, async (db) => {
-      const job = (await db.query('SELECT id FROM jobs WHERE id = $1 AND archived_at IS NULL FOR UPDATE', [req.params.id])).rows[0];
+      const job = (await db.query('SELECT id, form FROM jobs WHERE id = $1 AND archived_at IS NULL FOR UPDATE', [req.params.id])).rows[0];
       if (!job) return { status: 404, error: 'No such open job.' };
-      const pos = (await db.query('SELECT COALESCE(max(position), -1) + 1 AS p FROM job_tests WHERE job_id = $1', [job.id])).rows[0].p;
-      await db.query(
-        `INSERT INTO job_tests (job_id, department, category, test, stage, quantity, spec, details, position, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-        [job.id, t.department, t.category, t.test, t.stage, t.quantity, t.spec, t.details, pos, req.user.id],
-      );
-      // New work for a department that had finished, or was not on the job, puts it back on their list.
-      const current = (await db.query('SELECT status FROM job_departments WHERE job_id = $1 AND department = $2', [job.id, t.department])).rows[0];
-      const next = !current || current.status === 'N/A' ? 'TO-DO' : current.status === 'COMPLETE' ? 'ADDITIONAL TEST' : current.status;
-      if (!current || next !== current.status) {
+      const before = job.form || {};
+      const added = Object.keys(form).filter((k) => before[k] === undefined);
+      const changed = Object.keys(form).filter((k) => before[k] !== undefined && before[k] !== form[k]);
+      const removed = Object.keys(before).filter((k) => form[k] === undefined);
+      if (!added.length && !changed.length && !removed.length) return { ok: true };
+      await db.query('UPDATE jobs SET form = $2, updated_at = now() WHERE id = $1', [job.id, JSON.stringify(form)]);
+      const gained = formDepartments(Object.fromEntries([...added, ...changed].map((k) => [k, form[k]])));
+      for (const department of gained) {
+        const current = (await db.query('SELECT status FROM job_departments WHERE job_id = $1 AND department = $2', [job.id, department])).rows[0];
+        const next = !current || current.status === 'N/A' ? 'TO-DO' : current.status === 'COMPLETE' ? 'ADDITIONAL TEST' : current.status;
+        if (current && next === current.status) continue;
         await db.query(
           `INSERT INTO job_departments (job_id, department, status, updated_by) VALUES ($1, $2, $3, $4)
            ON CONFLICT (job_id, department) DO UPDATE SET status = EXCLUDED.status, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-          [job.id, t.department, next, req.user.id],
+          [job.id, department, next, req.user.id],
         );
+        await audit(db, req, 'job.department_status', { entity: 'job', entityId: job.id, detail: { department, from: current?.status ?? null, to: next } });
       }
-      await audit(db, req, 'job.test_added', { entity: 'job', entityId: job.id, detail: { department: t.department, category: t.category, test: t.test } });
+      await audit(db, req, 'job.tests_changed', { entity: 'job', entityId: job.id, detail: { added: added.map(describeField), changed: changed.map(describeField), removed: removed.map(describeField) } });
       return { ok: true };
     });
     if (result.error) return res.status(result.status).json({ error: result.error });
-    res.status(201).json(result);
-  });
-
-  router.delete('/api/jobs/:id/tests/:testId', requireManage, async (req, res) => {
-    const { id, testId } = req.params;
-    if (!isId(id) || !isId(testId)) return res.status(404).json({ error: 'No such test.' });
-    const row = (await pool.query(
-      `DELETE FROM job_tests t USING jobs j WHERE t.id = $2 AND t.job_id = $1 AND j.id = t.job_id AND j.archived_at IS NULL
-       RETURNING t.department, t.category, t.test`, [id, testId])).rows[0];
-    if (!row) return res.status(404).json({ error: 'No such test, or the job is archived.' });
-    await audit(pool, req, 'job.test_removed', { entity: 'job', entityId: id, detail: row });
-    res.json({ ok: true });
+    res.json(result);
   });
 
   for (const [path, archive] of [['archive', true], ['restore', false]]) {

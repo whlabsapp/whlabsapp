@@ -169,3 +169,33 @@ header.top .only-right { margin-left: auto; }
   .sheet { border: 0; padding: 0; border-radius: 0; }
   .sheet-table tr { break-inside: avoid; }
 }
+
+/* ---- tests-required entry form (grouped like the traveler) ---- */
+.tform { display: grid; gap: 12px; }
+.tform fieldset { border: 1px solid var(--line); border-radius: var(--r); margin: 0; padding: 8px 12px 12px; display: grid; gap: 8px; }
+.tform legend { font-weight: 700; font-size: 13px; letter-spacing: .05em; text-transform: uppercase; padding: 0 6px; }
+.trow { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.trow-label { width: 110px; font-weight: 600; padding-top: 12px; }
+.trow-fields { display: flex; gap: 8px 14px; flex-wrap: wrap; align-items: flex-end; flex: 1; }
+.tchk { display: flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 600; }
+.ttext { display: grid; gap: 2px; font-size: 12px; font-weight: 600; color: var(--muted); width: 120px; }
+.ttext.wide { width: 220px; }
+.ttext.small { width: 70px; }
+.ttext input { width: 100%; }
+
+/* ---- the Process Traveler, cell for cell as the lab's sheet ---- */
+.tv-page { background: #fff; padding: 24px; border: 1px solid var(--line); border-radius: var(--r); overflow-x: auto; }
+.tv { border-collapse: collapse; table-layout: fixed; width: 941px; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; }
+.tv td { border: 0 solid #000; padding: 0 3px; overflow: hidden; white-space: nowrap; line-height: 1.15; color: #000; font-weight: 400; text-transform: none; letter-spacing: 0; }
+.tv td.tvw { white-space: pre-line; }
+.tv td.chk { text-align: center; padding: 0; vertical-align: middle !important; }
+.tv td.hl { background: #ffff00; }
+.tvbox { display: inline-grid; place-items: center; width: 19px; height: 19px; border: 2px solid #5f6368; border-radius: 3px; background: #fff; font: 700 15px/1 Arial, sans-serif; vertical-align: middle; }
+.tvbox.on { background: #000; border-color: #000; color: #fff; }
+.tv-logo { height: 42px; width: auto; display: block; }
+.tv-qr { width: 134px; height: 134px; display: block; margin-left: 12px; }
+@media print {
+  @page { size: letter portrait; margin: 0.7in 0.55in 0.4in; }
+  .tv-page { border: 0; padding: 0; overflow: visible; zoom: 0.752; }
+  .tv td.hl, .tvbox.on { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
