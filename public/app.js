@@ -1,4 +1,5 @@
 import { api, clear, el, when } from './common.js';
+import { renderReference } from './reference.js';
 import { renderArchive, renderBoard, renderEditJob, renderEditTests, renderJob, renderNewJob, renderPrint, renderSettings } from './jobs.js';
 
 const view = document.getElementById('view');
@@ -21,6 +22,7 @@ const ctx = { view, nav: (route) => { if (location.hash === `#${route}`) route_(
 const TABS = [
   { id: 'jobs', label: 'Jobs', show: () => true, render: () => renderBoard(ctx) },
   { id: 'archive', label: 'Archive', show: () => true, render: () => renderArchive(ctx) },
+  { id: 'reference', label: 'Reference', show: () => true, render: () => renderReference(ctx) },
   { id: 'account', label: 'My account', show: () => true, render: renderHome },
   { id: 'people', label: 'People', show: () => isAdmin(), render: renderPeople },
   { id: 'tablets', label: 'Tablets', show: () => isAdmin(), render: renderTablets },

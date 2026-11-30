@@ -5,6 +5,7 @@ import { adminRoutes } from './routes/admin.js';
 import { authRoutes } from './routes/auth.js';
 import { fileRoutes, resumeScan } from './routes/files.js';
 import { jobRoutes } from './routes/jobs.js';
+import { referenceRoutes } from './routes/reference.js';
 import { createStorage } from './storage.js';
 import { sessionMiddleware } from './session.js';
 
@@ -84,6 +85,7 @@ export function createApp({ config, pool }) {
   app.use(adminRoutes({ config, pool }));
   app.use(fileRoutes({ config, pool, storage }));
   app.use(jobRoutes({ config, pool }));
+  app.use(referenceRoutes({ config, pool }));
 
   // ---- pages ----
   const noStore = (res) => res.set('Cache-Control', 'no-store');
