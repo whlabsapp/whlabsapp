@@ -28,7 +28,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--ink); font-size: 16px; line-height: 1.45; }
-.wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 0 16px; }
 header.top { background: var(--bar); color: var(--on-bar); position: sticky; top: 0; z-index: 5; }
 header.top .wrap { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-block: 10px; }
 .brand { font-weight: 700; font-size: 20px; letter-spacing: .02em; }
@@ -268,3 +268,12 @@ main .wrap { display: block; padding-block: 20px 64px; }
 @media (max-width: 760px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tile.plain { grid-column: 1 / -1; } }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tile.hot b { color: #f0a060; } }
 :root[data-theme="dark"] .tile.hot b { color: #f0a060; }
+
+/* count tiles as one compact line: "2 Due today" */
+.tiles { display: flex; flex-wrap: wrap; gap: 8px; grid-template-columns: none; }
+.tile { display: inline-flex; align-items: baseline; gap: 8px; min-height: 40px; padding: 6px 14px 6px 12px; border-radius: 8px; border-left-width: 4px; }
+.tile b { font-size: 18px; line-height: 1.2; }
+.tile span { font-size: 14px; }
+@media (max-width: 760px) { .tile.plain { grid-column: auto; } }
+.job { grid-template-columns: 190px 1fr; }
+.job-id b { white-space: nowrap; }
