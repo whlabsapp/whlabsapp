@@ -19,15 +19,19 @@ document.getElementById('signOut').addEventListener('click', signOut);
 // ---- tabs ----
 
 const ctx = { view, nav: (route) => { if (location.hash === `#${route}`) route_(); else location.hash = route; } };
+const isAdmin = () => me.user.roles.includes('admin') && me.session.kind === 'full';
 const TABS = [
   { id: 'jobs', label: 'Jobs', show: () => true, render: () => renderBoard(ctx) },
   { id: 'archive', label: 'Archive', show: () => true, render: () => renderArchive(ctx) },
   { id: 'reference', label: 'Reference', show: () => true, render: () => renderReference(ctx) },
-  { id: 'account', label: 'My account', show: () => true, render: renderHome },
-  { id: 'people', label: 'People', show: () => isAdmin(), render: renderPeople },
-  { id: 'tablets', label: 'Tablets', show: () => isAdmin(), render: renderTablets },
-  { id: 'settings', label: 'Settings', show: () => isAdmin(), render: () => renderSettings(ctx) },
-  { id: 'activity', label: 'Activity', show: () => isAdmin(), render: renderActivity },
+  { id: 'settings', label: 'Settings', show: () => isAdmin(), render: (section) => renderSettingsSection(section) },
+];
+// What lives under Settings (admins only).
+const SETTINGS = [
+  { id: 'numbering', label: 'Numbering', render: () => renderSettings(ctx) },
+  { id: 'people', label: 'People', render: renderPeople },
+  { id: 'tablets', label: 'Tablets', render: renderTablets },
+  { id: 'activity', label: 'Activity', render: renderActivity },
 ];
 // Screens that are not tabs: which tab stays lit, and what to draw.
 const PAGES = {
@@ -36,22 +40,34 @@ const PAGES = {
   new: { tab: 'jobs', render: () => renderNewJob(ctx) },
   tests: { tab: 'jobs', render: (id) => renderEditTests(ctx, id) },
   print: { tab: 'jobs', render: (id) => renderPrint(ctx, id) },
+  account: { tab: null, render: renderHome },
 };
-const isAdmin = () => me.user.roles.includes('admin') && me.session.kind === 'full';
+const subnavEl = document.getElementById('subnav');
+
+function renderSettingsSection(section) {
+  const current = SETTINGS.find((x) => x.id === section) || SETTINGS[0];
+  subnavEl.hidden = false;
+  for (const x of SETTINGS) {
+    subnavEl.append(el('button', { type: 'button', 'aria-current': x.id === current.id ? 'page' : null, onclick: () => ctx.nav(`settings/${x.id}`) }, x.label));
+  }
+  return current.render();
+}
 
 let drawn = 0;
 function route_() {
   const [name, arg] = location.hash.replace(/^#/, '').split('/');
   const page = PAGES[name];
-  const tab = TABS.find((t) => t.id === (page ? page.tab : name) && t.show()) || TABS[0];
+  const tab = page ? TABS.find((t) => t.id === page.tab) : TABS.find((t) => t.id === name && t.show()) || TABS[0];
   clear(tabsEl);
   for (const t of TABS.filter((x) => x.show())) {
-    tabsEl.append(el('button', { role: 'tab', type: 'button', 'aria-selected': String(t.id === tab.id), onclick: () => ctx.nav(t.id) }, t.label));
+    tabsEl.append(el('button', { type: 'button', 'aria-current': tab && t.id === tab.id ? 'page' : null, onclick: () => ctx.nav(t.id) }, t.label));
   }
+  clear(subnavEl).hidden = true;
+  document.getElementById('userMenu').open = false;
   clear(view);
   window.scrollTo(0, 0);
   const mine = ++drawn;
-  Promise.resolve().then(() => (page ? page.render(arg) : tab.render())).catch((err) => {
+  Promise.resolve().then(() => (page ? page.render(arg) : tab.render(arg))).catch((err) => {
     if (mine !== drawn) return;
     if (err.status === 401) location.href = '/login';
     else clear(view).append(msg(err.message));
@@ -198,14 +214,14 @@ function editPerson(u) {
       e.preventDefault(); clear(out);
       try {
         await api('PATCH', `/api/admin/users/${u.id}`, { displayName: name.value, department: dept.value, roles: roleBoxes.filter((b) => b.checked).map((b) => b.value) });
-        ctx.nav('people');
+        ctx.nav('settings/people');
       } catch (err) { out.append(msg(err.message)); }
     },
   },
   el('div', { class: 'grid' }, el('label', { class: 'f' }, 'Name', name), el('label', { class: 'f' }, 'Department', dept)),
   el('div', { class: 'checks' }, adminOptions.roles.map((r, i) => el('label', {}, roleBoxes[i], r))),
   out,
-  el('div', { class: 'row' }, el('button', { class: 'btn primary', type: 'submit' }, 'Save'), el('button', { class: 'btn', type: 'button', onclick: () => ctx.nav('people') }, 'Cancel')))));
+  el('div', { class: 'row' }, el('button', { class: 'btn primary', type: 'submit' }, 'Save'), el('button', { class: 'btn', type: 'button', onclick: () => ctx.nav('settings/people') }, 'Cancel')))));
 }
 
 // ---- tablets ----
@@ -219,7 +235,7 @@ async function renderTablets() {
     : el('form', {
       class: 'stack', onsubmit: async (e) => {
         e.preventDefault(); clear(out);
-        try { await api('POST', '/api/admin/devices', { name: name.value }); ctx.nav('tablets'); } catch (err) { out.append(msg(err.message)); }
+        try { await api('POST', '/api/admin/devices', { name: name.value }); ctx.nav('settings/tablets'); } catch (err) { out.append(msg(err.message)); }
       },
     },
     el('p', { class: 'hint' }, 'Do this on the tablet itself. Afterwards its sign-in screen shows the list of people and asks only for a PIN. A PIN does not work on any device that has not been set up here.'),
@@ -235,7 +251,7 @@ async function renderTablets() {
       el('td', {}, d.revokedAt ? null : el('button', {
         class: 'btn small danger', type: 'button', onclick: async (e) => {
           if (e.target.dataset.armed !== '1') { e.target.dataset.armed = '1'; e.target.textContent = 'Tap again to remove'; return; }
-          try { await api('POST', `/api/admin/devices/${d.id}/revoke`); ctx.nav('tablets'); } catch (err) { clear(out).append(msg(err.message)); }
+          try { await api('POST', `/api/admin/devices/${d.id}/revoke`); ctx.nav('settings/tablets'); } catch (err) { clear(out).append(msg(err.message)); }
         },
       }, 'Remove')))) : el('tr', {}, el('td', { colspan: '4' }, 'No tablets set up yet.'))));
 
@@ -263,8 +279,12 @@ try {
     await signOut();
   } else {
     document.getElementById('whoName').textContent = me.user.displayName;
-    document.getElementById('whoRole').textContent = me.user.roles.join(', ');
-    if (me.device) document.getElementById('deviceName').textContent = me.device.name;
+    document.getElementById('whoRole').textContent = [...me.user.roles, me.user.department].filter(Boolean).filter((v, i, all) => all.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === i).join(' · ');
+    document.getElementById('whoInitials').textContent = me.user.displayName.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+    if (me.device) document.getElementById('deviceName').textContent = ` · ${me.device.name}`;
+    document.getElementById('accountLink').addEventListener('click', () => ctx.nav('account'));
+    // the menu closes when anything outside it is tapped
+    document.addEventListener('click', (e) => { const m = document.getElementById('userMenu'); if (m.open && !m.contains(e.target)) m.open = false; });
     if (me.session.kind === 'pin') document.getElementById('signOut').textContent = 'Switch user';
     route_();
   }

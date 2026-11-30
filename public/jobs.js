@@ -319,21 +319,32 @@ function detailFields(job = {}) {
   const material = el('textarea', { rows: '3' }, job.materialDescription || '');
   const remarks = el('textarea', { rows: '2' }, job.remarks || '');
   const boxes = Object.fromEntries(FLAG_LABELS.map(([k]) => [k, el('input', { type: 'checkbox', checked: Boolean(job[k]) })]));
+  // Each traveler asks for different things; only the fields on the chosen one show.
+  const PROCESS_ONLY = ['tagNumber', 'testSupervisor', 'witness', 'failureAnalysis', 'nuclear', 'litigation', 'remarks'];
+  const WELDING_ONLY = ['asmeSerial', 'asme'];
+  const wrap = {};
+  const lab = (key, text, input) => { wrap[key] = el('label', { class: 'f' }, text, input); return wrap[key]; };
   const nodes = [
     el('label', { class: 'f' }, 'Material description', material),
     el('div', { class: 'grid' },
-      el('label', { class: 'f' }, 'Customer rep', f.customerRep), el('label', { class: 'f' }, 'Phone', f.customerPhone), el('label', { class: 'f' }, 'Email', f.customerEmail),
-      el('label', { class: 'f' }, 'PO number', f.poNumber), el('label', { class: 'f' }, 'Tag / job number', f.tagNumber), el('label', { class: 'f' }, 'Due date', f.dueOn),
-      el('label', { class: 'f' }, 'Test supervisor', f.testSupervisor), el('label', { class: 'f' }, 'ASME serial no.', f.asmeSerial)),
-    el('div', { class: 'checks' }, FLAG_LABELS.map(([k, l]) => el('label', {}, boxes[k], l))),
-    el('label', { class: 'f' }, 'Remarks', remarks),
+      lab('customerRep', 'Customer rep', f.customerRep), lab('customerPhone', 'Phone', f.customerPhone), lab('customerEmail', 'Email', f.customerEmail),
+      lab('poNumber', 'PO number', f.poNumber), lab('tagNumber', 'Tag / job number', f.tagNumber), lab('dueOn', 'Due date', f.dueOn),
+      lab('testSupervisor', 'Test supervisor', f.testSupervisor), lab('asmeSerial', 'ASME code serial number', f.asmeSerial)),
+    el('div', { class: 'checks' }, FLAG_LABELS.map(([k, l]) => { wrap[k] = el('label', {}, boxes[k], l); return wrap[k]; })),
+    lab('remarks', 'Remarks', remarks),
   ];
+  const setType = (type) => {
+    for (const k of PROCESS_ONLY) wrap[k].hidden = type === 'welding';
+    for (const k of WELDING_ONLY) wrap[k].hidden = type !== 'welding';
+  };
+  setType(job.jobType || 'process');
+  const shown = (k) => !wrap[k] || !wrap[k].hidden;
   const read = () => ({
-    materialDescription: material.value, remarks: remarks.value,
-    ...Object.fromEntries(Object.entries(f).map(([k, n]) => [k, n.value])),
-    ...Object.fromEntries(Object.entries(boxes).map(([k, n]) => [k, n.checked])),
+    materialDescription: material.value, remarks: shown('remarks') ? remarks.value : '',
+    ...Object.fromEntries(Object.entries(f).map(([k, n]) => [k, shown(k) ? n.value : ''])),
+    ...Object.fromEntries(Object.entries(boxes).map(([k, n]) => [k, shown(k) && n.checked])),
   });
-  return { nodes, read };
+  return { nodes, read, setType, asmeBox: boxes.asme };
 }
 
 export async function renderNewJob({ view, nav }) {
@@ -349,9 +360,18 @@ export async function renderNewJob({ view, nav }) {
   const opList = el('div', { class: 'stack' });
   const addOp = () => { if (ops.length >= 13) return; const o = { description: el('input', { placeholder: 'Description of operation' }), documentRef: el('input', { placeholder: 'Document reference' }) }; ops.push(o); opList.append(el('div', { class: 'grid' }, o.description, o.documentRef)); };
   addOp();
-  const opCard = card('Operations (welding)', opList, el('div', {}, el('button', { class: 'btn', type: 'button', onclick: addOp }, 'Add another step')));
+  const opCard = card('Operations', opList, el('div', {}, el('button', { class: 'btn', type: 'button', onclick: addOp }, 'Add another step')));
   opCard.hidden = true;
-  type.addEventListener('change', () => { opCard.hidden = type.value !== 'welding'; matCard.hidden = type.value !== 'welding'; });
+  const testsCard = card('Tests required', el('p', { class: 'hint' }, 'Laid out like the traveler: tick the boxes and fill in the same blanks.'), editor.node);
+  const sync = () => {
+    const welding = type.value === 'welding';
+    fields.setType(type.value);
+    opCard.hidden = !welding;
+    testsCard.hidden = welding;
+    matCard.hidden = !(welding && fields.asmeBox.checked); // page 2 of the traveler is for ASME jobs only
+  };
+  type.addEventListener('change', sync);
+  fields.asmeBox.addEventListener('change', sync);
   const mats = materialsEditor();
   const matCard = card('Material identification (ASME only)', el('p', { class: 'hint' }, 'Prints on page 2 of the welding traveler when ASME is ticked.'), mats.node);
   matCard.hidden = true;
@@ -364,10 +384,10 @@ export async function renderNewJob({ view, nav }) {
       e.preventDefault(); clear(out); save.disabled = true;
       try {
         const r = await api('POST', '/api/jobs', {
-          jobType: type.value, customer: customer.value, ...fields.read(), form: editor.read(), copies: Number(copies.value) || 1,
+          jobType: type.value, customer: customer.value, ...fields.read(), form: type.value === 'welding' ? {} : editor.read(), copies: Number(copies.value) || 1,
           departments: deptBoxes.filter((b) => b.checked).map((b) => b.value),
           operations: type.value === 'welding' ? ops.map((o) => ({ description: o.description.value, documentRef: o.documentRef.value })) : [],
-          materials: type.value === 'welding' ? mats.read() : [],
+          materials: type.value === 'welding' && fields.asmeBox.checked ? mats.read() : [],
         });
         if (r.jobs.length === 1) { nav(`job/${r.id}`); return; }
         clear(view);
@@ -383,11 +403,11 @@ export async function renderNewJob({ view, nav }) {
     options.numbering.live ? null : msg('Practice mode: this job will get a TEST number.', 'warn'),
     el('div', { class: 'grid' }, el('label', { class: 'f' }, 'Kind of job', type), el('label', { class: 'f' }, 'Customer', customer, customers)),
     fields.nodes),
-  card('Tests required', el('p', { class: 'hint' }, 'Laid out like the traveler: tick the boxes and fill in the same blanks.'), editor.node),
+  testsCard,
   opCard, matCard,
   card('How many coupons?', el('p', { class: 'hint' }, 'When one request covers several coupons (for example one per welder), enter how many. Each gets its own job with the details above.'),
     el('div', { class: 'grid' }, el('label', { class: 'f' }, 'Jobs to create', copies))),
-  card('Departments', el('p', { class: 'hint' }, 'Departments with a test above are added automatically. Tick any others that need to see this job (the traveler\'s manual department selection).'),
+  card('Departments', el('p', { class: 'hint' }, 'Welding jobs go to Welding, and testing jobs to every department with a test ticked. Tick any others that need to see this job.'),
     el('div', { class: 'checks' }, options.departments.map((d, i) => el('label', {}, deptBoxes[i], d)))),
   out, el('div', { class: 'row' }, save, el('button', { class: 'btn', type: 'button', onclick: () => nav('jobs') }, 'Cancel'))));
 }

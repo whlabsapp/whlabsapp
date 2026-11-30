@@ -133,7 +133,7 @@ export function jobRoutes({ pool }) {
     if (b.dueOn && !dateOrNull(b.dueOn)) return res.status(400).json({ error: 'The due date is not a valid date.' });
     const email = text(b.customerEmail, 200);
     if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: 'Check the customer email address.' });
-    const form = cleanForm(b.form);
+    const form = cleanForm(jobType === 'welding' ? {} : b.form); // the welding traveler has no tests grid
     if (form === null) return res.status(400).json({ error: 'One of the tests is not on the traveler.' });
     const operations = Array.isArray(b.operations)
       ? b.operations.map((o) => ({ description: text(o?.description, 500), documentRef: text(o?.documentRef, 300) })).filter((o) => o.description)

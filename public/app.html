@@ -9,15 +9,23 @@
 </head>
 <body>
 <header class="top">
-  <div class="wrap">
-    <div class="brand"><img src="/logo.svg" alt="WH Labs" width="79" height="34"><small id="deviceName"></small></div>
-    <div class="who"><span id="whoName"></span><small id="whoRole"></small></div>
-    <button class="btn small ghost" id="themeToggle" type="button">Dark mode</button>
-    <button class="btn small" id="signOut" type="button">Sign out</button>
+  <div class="wrap bar">
+    <a class="brand" href="#jobs" aria-label="WH Labs jobs"><img src="/logo.svg" alt="WH Labs" width="79" height="34"></a>
+    <nav class="nav" id="tabs" aria-label="Main"></nav>
+    <details class="user" id="userMenu">
+      <summary>
+        <span class="who"><b id="whoName"></b><small><span id="whoRole"></span><span id="deviceName"></span></small></span>
+        <span class="avatar" id="whoInitials" aria-hidden="true"></span>
+      </summary>
+      <div class="menu">
+        <button type="button" id="accountLink">My account</button>
+        <button type="button" id="themeToggle">Dark mode</button>
+        <button type="button" id="signOut">Sign out</button>
+      </div>
+    </details>
   </div>
-  <div class="wrap"><nav class="tabs" id="tabs" role="tablist"></nav></div>
 </header>
-<main><div class="wrap" id="view"><p class="hint">Loading…</p></div></main>
+<main><div class="wrap"><nav class="subnav" id="subnav" aria-label="Settings" hidden></nav><div class="view" id="view"><p class="hint">Loading…</p></div></div></main>
 <script type="module" src="/app.js"></script>
 </body>
 </html>
