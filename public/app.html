@@ -5,12 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WH Labs</title>
 <link rel="stylesheet" href="/styles.css">
+<script src="/theme.js"></script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <div class="brand">WH Labs<small id="deviceName"></small></div>
+    <div class="brand"><img src="/logo.svg" alt="WH Labs" width="79" height="34"><small id="deviceName"></small></div>
     <div class="who"><span id="whoName"></span><small id="whoRole"></small></div>
+    <button class="btn small ghost" id="themeToggle" type="button">Dark mode</button>
     <button class="btn small" id="signOut" type="button">Sign out</button>
   </div>
   <div class="wrap"><nav class="tabs" id="tabs" role="tablist"></nav></div>
