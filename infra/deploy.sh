@@ -9,7 +9,8 @@ cd "$(dirname "$0")"
 source ./config.sh
 
 say() { printf '\n== %s\n' "$*"; }
-gcloud config set project "$PROJECT_ID" >/dev/null
+# GitHub's runner already has the project set; only set it for manual runs.
+[[ -n "${CLOUDSDK_CORE_PROJECT:-}" ]] || gcloud config set project "$PROJECT_ID" >/dev/null
 
 IMAGE="${1:-}"
 if [[ -z "$IMAGE" ]]; then
@@ -58,11 +59,11 @@ gcloud run deploy "$SERVICE" \
   --port 8080
 
 say "Checking the app answers"
-status="$(curl -s -o /dev/null -w '%{http_code}' "${PUBLIC_URL}/healthz" || true)"
+status="$(curl -s -o /dev/null -w '%{http_code}' "${PUBLIC_URL}/health" || true)"
 if [[ "$status" == "200" ]]; then
   echo "OK: ${PUBLIC_URL}"
 else
-  echo "The app did not answer at ${PUBLIC_URL}/healthz (HTTP ${status})."
+  echo "The app did not answer at ${PUBLIC_URL}/health (HTTP ${status})."
   echo "Actual service address: $(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')"
   exit 1
 fi

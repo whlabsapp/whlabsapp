@@ -42,7 +42,7 @@ test('signed-out visitors are sent to sign in and get no data', async () => {
   assert.equal((await b.get('/api/admin/users')).status, 401);
   assert.equal((await b.get('/login')).status, 200);
   assert.deepEqual((await b.get('/api/tablet')).json, { enrolled: false });
-  assert.equal((await b.get('/healthz')).json.ok, true);
+  assert.equal((await b.get('/health')).json.ok, true);
 });
 
 test('Google sign-in: only whlabs.com, only people who were added; first admin is bootstrapped once', async () => {

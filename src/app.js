@@ -45,7 +45,8 @@ export function createApp({ config, pool }) {
     next();
   });
 
-  app.get('/healthz', async (req, res) => {
+  // Not /healthz: Cloud Run reserves that path and answers it itself with a 404.
+  app.get('/health', async (req, res) => {
     try {
       await pool.query('SELECT 1');
       res.json({ ok: true });
