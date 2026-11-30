@@ -43,6 +43,7 @@ test('before go-live, jobs get practice numbers that cannot be confused with rea
   practice = r.json.id;
   const d = (await office.get(`/api/jobs/${practice}`)).json;
   assert.equal(d.job.isTest, true);
+  assert.equal(d.job.letter, 'A');
   assert.equal(d.job.customer, 'Gulf Coast Precast');
   assert.equal(d.job.dueOn, '2026-12-04');
   assert.deepEqual(d.departments.map((x) => [x.department, x.status]), [['NDE', 'TO-DO'], ['Mechanical', 'TO-DO']]);
@@ -81,6 +82,13 @@ test('thirty jobs created at the same moment all get different numbers, with no 
   assert.deepEqual(reports, Array.from({ length: 30 }, (_, i) => 34000 + i));
   assert.equal(labs[0], `${today()}-03`);
   assert.equal(labs[29], `${today()}-32`);
+  // letters rotate A to Z without I, O and X, then start again
+  const { rows } = await ctx.pool.query("SELECT letter FROM jobs WHERE NOT is_test ORDER BY lab_number");
+  const letters = rows.map((r) => r.letter).sort().join('');
+  assert.equal(rows.length, 32);
+  assert.ok(!/[IOX]/.test(letters));
+  assert.equal(letters.match(/A/g).length, 2); // 23 letters, so A to J come round twice in 32 jobs
+  assert.equal(letters.match(/Z/g).length, 1);
 });
 
 let jobId;
@@ -115,6 +123,7 @@ test('adding a test puts the department back on the list', async () => {
   assert.equal(d.departments.find((x) => x.department === 'Metallurgical').status, 'TO-DO');
   assert.equal(d.departments.find((x) => x.department === 'Mechanical').status, 'IN PROGRESS');
   assert.equal(d.tests.length, 4);
+  assert.equal((await office.get('/api/jobs/options')).json.catalog.find((c) => c.category === 'Heat treat').department, 'Mechanical');
 
   const hv = d.tests.find((t) => t.test === 'HV');
   assert.equal((await office.delete(`/api/jobs/${jobId}/tests/${hv.id}`)).status, 200);
@@ -138,6 +147,7 @@ test('welding jobs carry ordered steps that Welding marks off', async () => {
   assert.equal(r.status, 201);
   let d = (await welder.get(`/api/jobs/${r.json.id}`)).json;
   assert.equal(d.job.jobType, 'welding');
+  assert.equal(d.job.letter, ''); // only testing jobs get a letter
   assert.deepEqual(d.departments.map((x) => x.department), ['Welding']);
   assert.deepEqual(d.operations.map((o) => [o.seq, o.description]), [[1, 'Fit up'], [2, 'Weld root and fill']]);
 
@@ -166,19 +176,19 @@ test('editing job details is for the office and is recorded', async () => {
   assert.equal((await nde.patch(`/api/jobs/${jobId}`, { poNumber: 'X' })).status, 403);
   assert.equal((await office.patch(`/api/jobs/${jobId}`, {})).status, 400);
   assert.equal((await office.patch(`/api/jobs/${jobId}`, { dueOn: 'soon' })).status, 400);
-  assert.equal((await office.patch(`/api/jobs/${jobId}`, { poNumber: 'PO-9', reviewed: 'APPROVED - JN', rush: false, dueOn: '2026-12-10', sampleLetter: 'K' })).status, 200);
+  assert.equal((await office.patch(`/api/jobs/${jobId}`, { poNumber: 'PO-9', reviewed: 'APPROVED - JN', rush: false, dueOn: '2026-12-10', letter: 'ZZ' })).status, 200);
   const d = (await office.get(`/api/jobs/${jobId}`)).json;
   assert.equal(d.job.poNumber, 'PO-9');
   assert.equal(d.job.reviewed, 'APPROVED - JN');
   assert.equal(d.job.rush, false);
   assert.equal(d.job.dueOn, '2026-12-10');
-  assert.equal(d.job.sampleLetter, 'K');
+  assert.equal(d.job.letter, 'ZZ');
   assert.ok(d.activity.some((a) => a.action === 'job.updated' && a.userName === 'Crystal'));
   // saving again with the same values records nothing new
   assert.equal((await office.patch(`/api/jobs/${jobId}`, { poNumber: 'PO-9', rush: false })).status, 200);
   const again = (await office.get(`/api/jobs/${jobId}`)).json;
   assert.equal(again.activity.filter((x) => x.action === 'job.updated').length, 1);
-  assert.deepEqual(Object.keys(d.activity.find((x) => x.action === 'job.updated').detail).sort(), ['due_on', 'po_number', 'reviewed', 'rush', 'sample_letter']);
+  assert.deepEqual(Object.keys(d.activity.find((x) => x.action === 'job.updated').detail).sort(), ['due_on', 'letter', 'po_number', 'reviewed', 'rush']);
 });
 
 test('archive and restore', async () => {

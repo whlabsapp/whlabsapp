@@ -35,7 +35,7 @@ function flags(job) {
 function jobRow(job, nav) {
   const order = options.departments.filter((d) => job.departments[d]);
   return el('button', { class: 'job', type: 'button', onclick: () => nav(`job/${job.id}`) },
-    el('div', { class: 'job-id' }, el('b', {}, job.labNumber), el('span', {}, `Report ${job.reportNumber}`)),
+    el('div', { class: 'job-id' }, el('b', {}, job.labNumber), el('span', {}, `Report ${job.reportNumber}`), job.letter ? el('i', { class: 'letter' }, job.letter) : null),
     el('div', { class: 'job-main' },
       el('div', {}, el('b', {}, job.customer), ' ', flags(job), ' ', dueTag(job)),
       el('div', { class: 'job-desc' }, job.materialDescription),
@@ -130,13 +130,13 @@ export async function renderJob({ view, nav }, id) {
   const info = [
     ['Customer', job.customer], ['Contact', [job.customerRep, job.customerPhone, job.customerEmail].filter(Boolean).join(' · ')],
     ['PO', job.poNumber], ['Tag / job no.', job.tagNumber], ['Received', shortDate(job.receivedOn)], ['Due', shortDate(job.dueOn)],
-    ['Test supervisor', job.testSupervisor], ['Sample letter', job.sampleLetter],
-    ['Special', [job.witness && 'Customer witness', job.failureAnalysis && 'Failure analysis', job.nuclear && 'Nuclear 10CFR', job.overtime && 'Overtime', job.litigation && 'Litigation', job.asme && `ASME${job.asmeSerial ? ` serial ${job.asmeSerial}` : ''}`].filter(Boolean).join(', ')],
+    ['Test supervisor', job.testSupervisor], ['Letter', job.letter],
+    ['Special', [job.witness && 'Customer witness', job.failureAnalysis && 'Failure analysis', job.nuclear && 'Nuclear 10CFR', job.litigation && 'Litigation', job.asme && `ASME${job.asmeSerial ? ` serial ${job.asmeSerial}` : ''}`].filter(Boolean).join(', ')],
     ['Reviewed', job.reviewed], ['Outside services', job.outsideServices], ['Billed', job.billed], ['Remarks', job.remarks],
   ].filter(([, v]) => v);
   add(view, el('section', { class: 'card' },
     el('div', { class: 'jobhead' },
-      el('div', {}, el('div', { class: 'lab' }, job.labNumber), el('div', { class: 'hint' }, `Report ${job.reportNumber}`)),
+      el('div', { class: 'row' }, job.letter ? el('i', { class: 'letter big' }, job.letter) : null, el('div', {}, el('div', { class: 'lab' }, job.labNumber), el('div', { class: 'hint' }, `Report ${job.reportNumber}`))),
       el('div', {}, flags(job), ' ', dueTag(job))),
     el('div', { class: 'body' },
       el('p', { class: 'desc' }, job.materialDescription),
@@ -242,7 +242,7 @@ function testPicker(onAdd, label) {
 
 // ---- new job / edit details ----
 
-const FLAG_LABELS = [['rush', 'Rush'], ['prioritize', 'Prioritize'], ['witness', 'Customer witness'], ['failureAnalysis', 'Failure analysis'], ['nuclear', 'Nuclear 10CFR'], ['overtime', 'Overtime'], ['litigation', 'Litigation'], ['asme', 'ASME']];
+const FLAG_LABELS = [['rush', 'Rush / overtime'], ['prioritize', 'Prioritize'], ['witness', 'Customer witness'], ['failureAnalysis', 'Failure analysis'], ['nuclear', 'Nuclear 10CFR'], ['litigation', 'Litigation'], ['asme', 'ASME']];
 
 function detailFields(job = {}) {
   const f = {
@@ -330,7 +330,7 @@ export async function renderEditJob({ view, nav }, id) {
   const { job, canManage } = await api('GET', `/api/jobs/${id}`);
   if (!canManage) { add(view, msg('Only office staff can edit job details.')); return; }
   const fields = detailFields(job);
-  const extra = { sampleLetter: el('input', { value: job.sampleLetter, maxlength: '10' }), reviewed: el('input', { value: job.reviewed }), outsideServices: el('input', { value: job.outsideServices }), billed: el('input', { value: job.billed }) };
+  const extra = { letter: el('input', { value: job.letter, maxlength: '10' }), reviewed: el('input', { value: job.reviewed }), outsideServices: el('input', { value: job.outsideServices }), billed: el('input', { value: job.billed }) };
   const out = el('div');
   add(view, el('form', {
     class: 'stack', onsubmit: async (e) => {
@@ -343,7 +343,7 @@ export async function renderEditJob({ view, nav }, id) {
   },
   card(`Edit ${job.labNumber}`, el('p', { class: 'hint' }, `${job.customer}. The customer, lab number and report number cannot be changed here.`), fields.nodes,
     el('div', { class: 'grid' },
-      el('label', { class: 'f' }, 'Sample letter', extra.sampleLetter), el('label', { class: 'f' }, 'Reviewed', extra.reviewed),
+      el('label', { class: 'f' }, 'Letter', extra.letter), el('label', { class: 'f' }, 'Reviewed', extra.reviewed),
       el('label', { class: 'f' }, 'Outside services', extra.outsideServices), el('label', { class: 'f' }, 'Billed', extra.billed))),
   out, el('div', { class: 'row' }, el('button', { class: 'btn primary', type: 'submit' }, 'Save'), el('button', { class: 'btn', type: 'button', onclick: () => nav(`job/${id}`) }, 'Cancel'))));
 }

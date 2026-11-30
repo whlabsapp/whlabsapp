@@ -25,7 +25,11 @@ export async function isLive(db) {
 }
 
 // Must be called inside the transaction that inserts the job.
-export async function issueNumbers(db) {
+// The letter the lab puts on each testing job to tell the day's jobs apart on the
+// floor. Same rotation as the spreadsheet: A to Z without I, O and X, then round again.
+export const LAB_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J', 'K', 'L', 'M', 'N', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'Y', 'Z'];
+
+export async function issueNumbers(db, { withLetter = false } = {}) {
   const live = await isLive(db);
   const day = (await db.query('SELECT to_char(now() AT TIME ZONE $1, \'YY-MMDD\') AS d, (now() AT TIME ZONE $1)::date AS today', [LAB_TIME_ZONE])).rows[0];
   const seq = await bump(db, `${live ? 'lab' : 'lab-test'}:${day.d}`);
@@ -38,7 +42,8 @@ export async function issueNumbers(db) {
   } else {
     reportNumber = `T${await bump(db, 'report-test')}`;
   }
-  return { labNumber, reportNumber, isTest: !live, receivedOn: day.today };
+  const letter = withLetter ? LAB_LETTERS[(await bump(db, live ? 'letter' : 'letter-test') - 1) % LAB_LETTERS.length] : '';
+  return { labNumber, reportNumber, letter, isTest: !live, receivedOn: day.today };
 }
 
 export async function numberingState(db) {

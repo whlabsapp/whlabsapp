@@ -22,7 +22,7 @@ function requireManage(req, res, next) {
   });
 }
 
-const FLAGS = ['rush', 'prioritize', 'witness', 'failure_analysis', 'nuclear', 'overtime', 'litigation', 'asme'];
+const FLAGS = ['rush', 'prioritize', 'witness', 'failure_analysis', 'nuclear', 'litigation', 'asme'];
 const camel = (s) => s.replace(/_(\w)/g, (m, c) => c.toUpperCase());
 
 function jobSummary(r) {
@@ -43,7 +43,7 @@ function jobSummary(r) {
     reviewed: r.reviewed,
     outsideServices: r.outside_services,
     billed: r.billed,
-    sampleLetter: r.sample_letter,
+    letter: r.letter,
     archivedAt: r.archived_at,
     departments: r.departments || {},
   };
@@ -58,7 +58,6 @@ function jobDetail(r) {
     tagNumber: r.tag_number,
     failureAnalysis: r.failure_analysis,
     nuclear: r.nuclear,
-    overtime: r.overtime,
     litigation: r.litigation,
     asme: r.asme,
     asmeSerial: r.asme_serial,
@@ -160,18 +159,18 @@ export function jobRoutes({ pool }) {
          ON CONFLICT (lower(name)) DO UPDATE SET name = customers.name RETURNING id`,
         [customer],
       )).rows[0].id;
-      const n = await issueNumbers(db);
+      const n = await issueNumbers(db, { withLetter: jobType === 'process' });
       const row = (await db.query(
         `INSERT INTO jobs (lab_number, report_number, is_test, job_type, customer_id, customer_rep, customer_email,
            customer_phone, po_number, tag_number, material_description, received_on, due_on,
-           rush, prioritize, witness, failure_analysis, nuclear, overtime, litigation, asme, asme_serial,
-           test_supervisor, remarks, created_by)
+           rush, prioritize, witness, failure_analysis, nuclear, litigation, asme, asme_serial,
+           test_supervisor, remarks, created_by, letter)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
          RETURNING id, lab_number, report_number`,
         [n.labNumber, n.reportNumber, n.isTest, jobType, customerId, text(b.customerRep, 120), email,
           text(b.customerPhone, 40), text(b.poNumber, 80), text(b.tagNumber, 120), material, n.receivedOn, dateOrNull(b.dueOn),
-          bool(b.rush), bool(b.prioritize), bool(b.witness), bool(b.failureAnalysis), bool(b.nuclear), bool(b.overtime),
-          bool(b.litigation), bool(b.asme), text(b.asmeSerial, 80), text(b.testSupervisor, 80), text(b.remarks, 2000), req.user.id],
+          bool(b.rush), bool(b.prioritize), bool(b.witness), bool(b.failureAnalysis), bool(b.nuclear),
+          bool(b.litigation), bool(b.asme), text(b.asmeSerial, 80), text(b.testSupervisor, 80), text(b.remarks, 2000), req.user.id, n.letter],
       )).rows[0];
       for (const d of departments) {
         await db.query("INSERT INTO job_departments (job_id, department, status, updated_by) VALUES ($1, $2, 'TO-DO', $3)", [row.id, d, req.user.id]);
@@ -240,7 +239,7 @@ export function jobRoutes({ pool }) {
       params.push(value); sets.push(`${column} = $${params.length}`); changed[column] = value;
     };
 
-    const TEXTS = { customerRep: ['customer_rep', 120], customerEmail: ['customer_email', 200], customerPhone: ['customer_phone', 40], poNumber: ['po_number', 80], tagNumber: ['tag_number', 120], asmeSerial: ['asme_serial', 80], testSupervisor: ['test_supervisor', 80], sampleLetter: ['sample_letter', 10], remarks: ['remarks', 2000], reviewed: ['reviewed', 80], outsideServices: ['outside_services', 80], billed: ['billed', 80] };
+    const TEXTS = { customerRep: ['customer_rep', 120], customerEmail: ['customer_email', 200], customerPhone: ['customer_phone', 40], poNumber: ['po_number', 80], tagNumber: ['tag_number', 120], asmeSerial: ['asme_serial', 80], testSupervisor: ['test_supervisor', 80], letter: ['letter', 10], remarks: ['remarks', 2000], reviewed: ['reviewed', 80], outsideServices: ['outside_services', 80], billed: ['billed', 80] };
     for (const [key, [column, max]] of Object.entries(TEXTS)) if (b[key] !== undefined) put(column, text(b[key], max));
     if (b.materialDescription !== undefined) {
       const m = text(b.materialDescription, 1000);
