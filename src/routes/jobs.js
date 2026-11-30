@@ -5,6 +5,7 @@ import { cleanForm, DEPARTMENT_STATUSES, describeField, formDepartments, JOB_DEP
 import { withTransaction } from '../db.js';
 import { issueNumbers, numberingState, setNextReportNumber } from '../numbering.js';
 import { requireAdmin, requireSettled } from '../session.js';
+import { syncSettings } from '../sheetsync.js';
 
 const text = (v, max = 500) => String(v ?? '').trim().slice(0, max);
 const bool = (v) => v === true;
@@ -40,6 +41,7 @@ function jobSummary(r) {
     labNumber: r.lab_number,
     reportNumber: r.report_number,
     isTest: r.is_test,
+    fromSheet: r.source === 'sheet',
     jobType: r.job_type,
     customer: r.customer_name,
     materialDescription: r.material_description,
@@ -74,6 +76,7 @@ function jobDetail(r) {
     remarks: r.remarks,
     legacyTravelerUrl: r.legacy_traveler_url,
     legacyFolderUrl: r.legacy_folder_url,
+    sheetNotes: r.sheet_notes,
     createdAt: r.created_at,
     createdBy: r.created_by_name,
   };
@@ -84,11 +87,24 @@ const JOB_SELECT = `
   SELECT j.*, to_char(j.received_on, 'YYYY-MM-DD') AS received_on, to_char(j.due_on, 'YYYY-MM-DD') AS due_on,
          c.name AS customer_name, u.display_name AS created_by_name,
          COALESCE((SELECT jsonb_object_agg(d.department, d.status) FROM job_departments d WHERE d.job_id = j.id), '{}'::jsonb) AS departments
-  FROM jobs j JOIN customers c ON c.id = j.customer_id JOIN users u ON u.id = j.created_by`;
+  FROM jobs j JOIN customers c ON c.id = j.customer_id LEFT JOIN users u ON u.id = j.created_by`;
 
 export function jobRoutes({ pool }) {
   const router = express.Router();
   router.use('/api/jobs', requireSettled);
+
+  // While the spreadsheet mirror is on, jobs that came from it are changed there, not here.
+  // Notes and files are the exception: they exist only in the app.
+  const mirrored = async (id) => {
+    if (!isId(id)) return false;
+    const job = (await pool.query('SELECT source FROM jobs WHERE id = $1', [id])).rows[0];
+    return job?.source === 'sheet' && (await syncSettings(pool)).enabled;
+  };
+  router.use('/api/jobs/:id', async (req, res, next) => {
+    if (req.method === 'GET' || /^\/(notes|files)(\/|$)/.test(req.path)) return next();
+    if (await mirrored(req.params.id)) return res.status(409).json({ error: 'This job is still managed in the spreadsheet. Change it there; the app picks it up within a few minutes.' });
+    next();
+  });
 
   router.get('/api/jobs/options', async (req, res) => {
     const customers = (await pool.query('SELECT name FROM customers ORDER BY lower(name)')).rows.map((r) => r.name);
@@ -196,6 +212,7 @@ export function jobRoutes({ pool }) {
     if (!isId(req.params.id)) return res.status(404).json({ error: 'No such job.' });
     const row = (await pool.query(`${JOB_SELECT} WHERE j.id = $1`, [req.params.id])).rows[0];
     if (!row) return res.status(404).json({ error: 'No such job.' });
+    const readOnly = row.source === 'sheet' && (await syncSettings(pool)).enabled;
     const [operations, notes, departments, activity] = await Promise.all([
       pool.query(`SELECT o.*, u.display_name AS completed_by_name FROM job_operations o
                   LEFT JOIN users u ON u.id = o.completed_by WHERE o.job_id = $1 ORDER BY o.seq`, [row.id]),
@@ -215,10 +232,11 @@ export function jobRoutes({ pool }) {
       notes: notes.rows.map((n) => ({ id: String(n.id), body: n.body, at: n.created_at, by: n.display_name })),
       departments: JOB_DEPARTMENTS.filter((d) => departments.rows.some((r) => r.department === d)).map((d) => {
         const r = departments.rows.find((x) => x.department === d);
-        return { department: d, status: r.status, updatedAt: r.updated_at, updatedBy: r.display_name, canSet: canSetDepartment(req.user, d) };
+        return { department: d, status: r.status, updatedAt: r.updated_at, updatedBy: r.display_name, canSet: !readOnly && canSetDepartment(req.user, d) };
       }),
       activity: activity.rows.map((a) => ({ at: a.at, action: a.action, detail: a.detail, userName: a.user_name, deviceName: a.device_name })),
-      canManage: canManage(req.user),
+      canManage: !readOnly && canManage(req.user),
+      readOnly,
     });
   });
 

@@ -36,6 +36,8 @@ export function loadConfig(env = process.env) {
     // but only while no admin exists yet.
     bootstrapAdminEmail: (env.BOOTSTRAP_ADMIN_EMAIL || '').toLowerCase(),
     // Uploaded files: a bucket in production, or a folder for local runs.
+    // The lab's DASHBOARD spreadsheet, mirrored until cutover. The ID is not a secret.
+    sheets: { id: env.SYNC_SHEET_ID || '1GDhE5EZ2y8EgLbqxBmFcKlOYtokmCsp15QTTwY4Ib30', account: env.SERVICE_ACCOUNT_EMAIL || '' },
     files: { bucket: env.FILES_BUCKET || '', dir: env.FILES_DIR || '' },
   };
 }

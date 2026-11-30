@@ -24,7 +24,8 @@ gcloud services enable \
   sts.googleapis.com \
   storage.googleapis.com \
   cloudscheduler.googleapis.com \
-  gmail.googleapis.com
+  gmail.googleapis.com \
+  sheets.googleapis.com
 
 say "Container image repository"
 gcloud artifacts repositories describe "$AR_REPO" --location "$REGION" >/dev/null 2>&1 ||

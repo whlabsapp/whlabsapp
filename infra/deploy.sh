@@ -52,7 +52,7 @@ gcloud run deploy "$SERVICE" \
   --image "$IMAGE" --region "$REGION" \
   --service-account "$RUNTIME_SA_EMAIL" \
   --add-cloudsql-instances "$SQL_CONNECTION" \
-  --set-env-vars "NODE_ENV=production,${DB_ENV},PUBLIC_URL=${PUBLIC_URL},GOOGLE_HOSTED_DOMAIN=${HOSTED_DOMAIN},BOOTSTRAP_ADMIN_EMAIL=${BOOTSTRAP_ADMIN_EMAIL},FILES_BUCKET=${BUCKET}" \
+  --set-env-vars "NODE_ENV=production,${DB_ENV},PUBLIC_URL=${PUBLIC_URL},GOOGLE_HOSTED_DOMAIN=${HOSTED_DOMAIN},BOOTSTRAP_ADMIN_EMAIL=${BOOTSTRAP_ADMIN_EMAIL},FILES_BUCKET=${BUCKET},SERVICE_ACCOUNT_EMAIL=${RUNTIME_SA_EMAIL}" \
   --set-secrets "$SECRETS" \
   --min-instances 0 --max-instances 4 --cpu 1 --memory 512Mi \
   --no-cpu-throttling --no-invoker-iam-check \

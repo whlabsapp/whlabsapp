@@ -133,6 +133,11 @@ export async function renderBoard({ view, nav }) {
     el('div', { class: 'row' }, countEl, el('label', { class: 'inline' }, showDone, 'Include finished work in a department view')),
     listEl);
   draw();
+  // If the spreadsheet mirror is on and due, this brings the board up to date.
+  if (!boardState.ticking) {
+    boardState.ticking = true;
+    api('POST', '/api/sync/tick').then((r) => { if (r && r.changed && location.hash.replace('#', '').split('/')[0] === 'jobs') nav('jobs'); }).catch(() => {}).finally(() => { boardState.ticking = false; });
+  }
 }
 
 // ---- archive ----
@@ -173,14 +178,15 @@ export async function renderJob({ view, nav }, id) {
       d.canManage ? el('button', { class: 'btn small', type: 'button', onclick: () => nav(`edit/${id}`) }, 'Edit details') : null,
       d.canManage ? el('button', { class: 'btn small', type: 'button', onclick: () => reload(() => api('POST', `/api/jobs/${id}/${archived ? 'restore' : 'archive'}`)) }, archived ? 'Restore' : 'Archive') : null),
     notice,
-    archived ? msg(`Archived ${when(job.archivedAt)}. Restore it to make changes.`, 'warn') : null);
+    d.readOnly ? msg('This job is mirrored from the spreadsheet and is view-only here until cutover. Change it in the spreadsheet; notes and files can be added here.', 'warn') : null,
+    archived ? msg(d.readOnly ? `Archived ${when(job.archivedAt)}.` : `Archived ${when(job.archivedAt)}. Restore it to make changes.`, 'warn') : null);
 
   const info = [
     ['Customer', job.customer], ['Contact', [job.customerRep, job.customerPhone, job.customerEmail].filter(Boolean).join(' · ')],
     ['PO', job.poNumber], ['Tag / job no.', job.tagNumber], ['Received', shortDate(job.receivedOn)], ['Due', shortDate(job.dueOn)],
     ['Test supervisor', job.testSupervisor], ['Lab Letter', job.letter],
     ['Special', [job.witness && 'Customer witness', job.failureAnalysis && 'Failure analysis', job.nuclear && 'Nuclear 10CFR', job.litigation && 'Litigation', job.asme && `ASME${job.asmeSerial ? ` serial ${job.asmeSerial}` : ''}`].filter(Boolean).join(', ')],
-    ['Reviewed', job.reviewed], ['Outside services', job.outsideServices], ['Billed', job.billed], ['Remarks', job.remarks],
+    ['Reviewed', job.reviewed], ['Outside services', job.outsideServices], ['Billed', job.billed], ['Remarks', job.remarks], ['Spreadsheet notes', job.sheetNotes],
   ].filter(([, v]) => v);
   add(view, el('section', { class: 'card' },
     el('div', { class: 'jobhead' },

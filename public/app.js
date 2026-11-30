@@ -1,5 +1,6 @@
 import { api, clear, el, when } from './common.js';
 import { renderReference } from './reference.js';
+import { renderSync } from './sync.js';
 import { renderArchive, renderBoard, renderEditJob, renderEditTests, renderJob, renderNewJob, renderPrint, renderSettings } from './jobs.js';
 
 const view = document.getElementById('view');
@@ -29,6 +30,7 @@ const TABS = [
 // What lives under Settings (admins only).
 const SETTINGS = [
   { id: 'numbering', label: 'Numbering', render: () => renderSettings(ctx) },
+  { id: 'spreadsheet', label: 'Spreadsheet', render: () => renderSync(ctx) },
   { id: 'people', label: 'People', render: renderPeople },
   { id: 'tablets', label: 'Tablets', render: renderTablets },
   { id: 'activity', label: 'Activity', render: renderActivity },
