@@ -6,6 +6,7 @@ import { withTransaction } from '../db.js';
 import { issueNumbers, numberingState, setNextReportNumber } from '../numbering.js';
 import { requireAdmin, requireSettled } from '../session.js';
 import { syncSettings } from '../sheetsync.js';
+import { linkIntake } from './intake.js';
 
 const text = (v, max = 500) => String(v ?? '').trim().slice(0, max);
 const bool = (v) => v === true;
@@ -199,6 +200,8 @@ export function jobRoutes({ pool }) {
       await audit(db, req, 'job.created', { entity: 'job', entityId: row.id, detail: { labNumber: row.lab_number, reportNumber: row.report_number } });
       made.push(row);
      }
+     // jobs created from a read request carry its documents with them
+     if (b.intakeId !== undefined) await linkIntake(db, { intakeId: b.intakeId, proposal: Number(b.intakeProposal), jobIds: made.map((r) => r.id), userId: req.user.id });
      return made;
     });
     const job = created[0];

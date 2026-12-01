@@ -38,6 +38,8 @@ export function loadConfig(env = process.env) {
     // Uploaded files: a bucket in production, or a folder for local runs.
     // The lab's DASHBOARD spreadsheet, mirrored until cutover. The ID is not a secret.
     sheets: { id: env.SYNC_SHEET_ID || '1GDhE5EZ2y8EgLbqxBmFcKlOYtokmCsp15QTTwY4Ib30', account: env.SERVICE_ACCOUNT_EMAIL || '' },
+    // Claude reads incoming requests. The key comes from Secret Manager; without it intake stays off.
+    claude: { apiKey: env.ANTHROPIC_API_KEY || '', model: env.CLAUDE_MODEL || 'claude-sonnet-5-5' },
     files: { bucket: env.FILES_BUCKET || '', dir: env.FILES_DIR || '' },
   };
 }

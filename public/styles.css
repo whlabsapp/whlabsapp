@@ -281,3 +281,6 @@ main .wrap { display: block; padding-block: 20px 64px; }
 @media (max-width: 760px) { .tile.plain { grid-column: auto; } }
 .job { grid-template-columns: 190px 1fr; }
 .job-id b { white-space: nowrap; }
+
+ul.plain { margin: 4px 0 0; padding-left: 20px; }
+.desc.small { font-size: 14px; color: var(--muted); }

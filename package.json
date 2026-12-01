@@ -15,6 +15,7 @@
   "dependencies": {
     "express": "^5.1.0",
     "google-auth-library": "^10.1.0",
+    "pdfjs-dist": "^4.10.38",
     "pg": "^8.16.0",
     "qrcode": "^1.5.4"
   }

@@ -4,6 +4,7 @@ import express from 'express';
 import { adminRoutes } from './routes/admin.js';
 import { authRoutes } from './routes/auth.js';
 import { fileRoutes, resumeScan } from './routes/files.js';
+import { intakeRoutes } from './routes/intake.js';
 import { jobRoutes } from './routes/jobs.js';
 import { referenceRoutes } from './routes/reference.js';
 import { syncRoutes } from './routes/sync.js';
@@ -85,6 +86,7 @@ export function createApp({ config, pool }) {
   app.use(authRoutes({ config, pool }));
   app.use(adminRoutes({ config, pool }));
   app.use(fileRoutes({ config, pool, storage }));
+  app.use(intakeRoutes({ config, pool, storage }));
   app.use(jobRoutes({ config, pool }));
   app.use(referenceRoutes({ config, pool }));
   app.use(syncRoutes({ config, pool }));

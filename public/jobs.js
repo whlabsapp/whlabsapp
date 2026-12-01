@@ -5,7 +5,7 @@ let options = null; // departments, statuses, catalog, customers, canManage, myD
 const msg = (text, kind = 'bad') => el('p', { class: `msg ${kind}`, role: 'alert' }, text);
 const card = (title, ...body) => el('section', { class: 'card' }, el('h2', {}, title), el('div', { class: 'body' }, body));
 
-async function loadOptions(force) {
+export async function loadOptions(force) {
   if (!options || force) options = await api('GET', '/api/jobs/options');
   return options;
 }
@@ -283,7 +283,7 @@ function groupedFields() {
 }
 
 // One line per traveler row that has anything asked for: [what, department, detail].
-function testSummary(form) {
+export function testSummary(form) {
   const out = [];
   for (const sec of groupedFields()) {
     for (const row of sec.rows) {
@@ -400,19 +400,32 @@ function detailFields(job = {}) {
   return { nodes, read, setType, asmeBox: boxes.asme };
 }
 
-export async function renderNewJob({ view, nav }) {
+// arg is empty for a blank form, or "<intake id>-<proposal number>" to start from a read request.
+export async function renderNewJob({ view, nav }, arg) {
   await loadOptions(true);
   if (!options.canManage) { add(view, msg('Only office staff can create jobs.')); return; }
-  const type = el('select', {}, el('option', { value: 'process' }, 'Testing (process traveler)'), el('option', { value: 'welding' }, 'Welding'));
-  const customer = el('input', { list: 'customers', autocomplete: 'off' });
+  let from = null; // { intake, n, p } when pre-filled from a read request
+  const m = String(arg || '').match(/^(\d+)-(\d+)$/);
+  if (m) {
+    const intake = await api('GET', `/api/intakes/${m[1]}`);
+    const p = intake.result?.jobs?.[Number(m[2])];
+    if (p) from = { intake, n: Number(m[2]), p };
+  }
+  const p = from ? from.p : {};
+  const back = from ? 'intake' : 'jobs';
+  const type = el('select', {}, el('option', { value: 'process' }, 'Testing (process traveler)'), el('option', { value: 'welding', selected: p.jobType === 'welding' }, 'Welding'));
+  // an existing customer is matched whatever its capitals, so the same company is not added twice
+  const known = options.customers.find((c) => c.toLowerCase() === String(p.customer || '').toLowerCase());
+  const customer = el('input', { list: 'customers', autocomplete: 'off', value: known || p.customer || '' });
   const customers = el('datalist', { id: 'customers' }, options.customers.map((c) => el('option', { value: c })));
-  const fields = detailFields();
-  const editor = formEditor();
+  const fields = detailFields({ ...p, jobType: p.jobType || 'process' });
+  const editor = formEditor(p.form || {});
   const deptBoxes = options.departments.map((d) => el('input', { type: 'checkbox', value: d }));
   const ops = [];
   const opList = el('div', { class: 'stack' });
   const addOp = () => { if (ops.length >= 13) return; const o = { description: el('input', { placeholder: 'Description of operation' }), documentRef: el('input', { placeholder: 'Document reference' }) }; ops.push(o); opList.append(el('div', { class: 'grid' }, o.description, o.documentRef)); };
-  addOp();
+  (p.operations || []).forEach((o) => { addOp(); const last = ops[ops.length - 1]; last.description.value = o.description; last.documentRef.value = o.documentRef || ''; });
+  if (!ops.length) addOp();
   const opCard = card('Operations', opList, el('div', {}, el('button', { class: 'btn', type: 'button', onclick: addOp }, 'Add another step')));
   opCard.hidden = true;
   const testsCard = card('Tests required', el('p', { class: 'hint' }, 'Laid out like the traveler: tick the boxes and fill in the same blanks.'), editor.node);
@@ -428,7 +441,7 @@ export async function renderNewJob({ view, nav }) {
   const mats = materialsEditor();
   const matCard = card('Material identification (ASME only)', el('p', { class: 'hint' }, 'Prints on page 2 of the welding traveler when ASME is ticked.'), mats.node);
   matCard.hidden = true;
-  const copies = el('input', { type: 'number', min: '1', max: '20', value: '1', inputmode: 'numeric' });
+  const copies = el('input', { type: 'number', min: '1', max: '20', value: String(p.coupons || 1), inputmode: 'numeric' });
   const out = el('div');
   const save = el('button', { class: 'btn primary', type: 'submit' }, 'Create job');
 
@@ -441,7 +454,9 @@ export async function renderNewJob({ view, nav }) {
           departments: deptBoxes.filter((b) => b.checked).map((b) => b.value),
           operations: type.value === 'welding' ? ops.map((o) => ({ description: o.description.value, documentRef: o.documentRef.value })) : [],
           materials: type.value === 'welding' && fields.asmeBox.checked ? mats.read() : [],
+          ...(from ? { intakeId: from.intake.id, intakeProposal: from.n } : {}),
         });
+        if (from && from.intake.result.jobs.length > 1) { nav(`intake/${from.intake.id}`); return; } // on to the request's next job
         if (r.jobs.length === 1) { nav(`job/${r.id}`); return; }
         clear(view);
         add(view, card(`${r.jobs.length} jobs created`,
@@ -451,7 +466,11 @@ export async function renderNewJob({ view, nav }) {
       } catch (err) { out.append(msg(err.message)); save.disabled = false; }
     },
   },
-  el('div', { class: 'row' }, el('button', { class: 'btn small', type: 'button', onclick: () => nav('jobs') }, '‹ Jobs')),
+  el('div', { class: 'row' }, el('button', { class: 'btn small', type: 'button', onclick: () => nav(from ? `intake/${from.intake.id}` : 'jobs') }, from ? '‹ Back to the request' : '‹ Jobs')),
+  from ? card('Read from the request: check everything before creating',
+    el('p', { class: 'hint' }, 'The fields below were filled in from the customer\'s documents. Open them side by side and correct anything that is wrong or missing.'),
+    el('div', { class: 'row' }, from.intake.files.map((f) => el('a', { class: 'btn small', href: `/api/intakes/${from.intake.id}/files/${f.id}`, target: '_blank', rel: 'noopener' }, f.name))),
+    p.check && p.check.length ? el('div', {}, el('b', {}, 'Please verify:'), el('ul', { class: 'plain' }, p.check.map((c) => el('li', {}, c)))) : null) : null,
   card('New job',
     options.numbering.live ? null : msg('Practice mode: this job will get a TEST number.', 'warn'),
     el('div', { class: 'grid' }, el('label', { class: 'f' }, 'Kind of job', type), el('label', { class: 'f' }, 'Customer', customer, customers)),
@@ -462,7 +481,8 @@ export async function renderNewJob({ view, nav }) {
     el('div', { class: 'grid' }, el('label', { class: 'f' }, 'Jobs to create', copies))),
   card('Departments', el('p', { class: 'hint' }, 'Welding jobs go to Welding, and testing jobs to every department with a test ticked. Tick any others that need to see this job.'),
     el('div', { class: 'checks' }, options.departments.map((d, i) => el('label', {}, deptBoxes[i], d)))),
-  out, el('div', { class: 'row' }, save, el('button', { class: 'btn', type: 'button', onclick: () => nav('jobs') }, 'Cancel'))));
+  out, el('div', { class: 'row' }, save, el('button', { class: 'btn', type: 'button', onclick: () => nav(from ? `intake/${from.intake.id}` : back) }, 'Cancel'))));
+  sync();
 }
 
 export async function renderEditJob({ view, nav }, id) {

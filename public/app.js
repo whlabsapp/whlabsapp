@@ -1,4 +1,5 @@
 import { api, clear, el, when } from './common.js';
+import { renderIntake } from './intake.js';
 import { renderReference } from './reference.js';
 import { renderSync } from './sync.js';
 import { renderArchive, renderBoard, renderEditJob, renderEditTests, renderJob, renderNewJob, renderPrint, renderSettings } from './jobs.js';
@@ -21,8 +22,10 @@ document.getElementById('signOut').addEventListener('click', signOut);
 
 const ctx = { view, nav: (route) => { if (location.hash === `#${route}`) route_(); else location.hash = route; } };
 const isAdmin = () => me.user.roles.includes('admin') && me.session.kind === 'full';
+const canManage = () => me.user.roles.includes('admin') || me.user.roles.includes('office');
 const TABS = [
   { id: 'jobs', label: 'Jobs', show: () => true, render: () => renderBoard(ctx) },
+  { id: 'intake', label: 'Intake', show: () => canManage(), render: (id) => renderIntake(ctx, id) },
   { id: 'archive', label: 'Archive', show: () => true, render: () => renderArchive(ctx) },
   { id: 'reference', label: 'Reference', show: () => true, render: () => renderReference(ctx) },
   { id: 'settings', label: 'Settings', show: () => isAdmin(), render: (section) => renderSettingsSection(section) },
@@ -39,7 +42,7 @@ const SETTINGS = [
 const PAGES = {
   job: { tab: 'jobs', render: (id) => renderJob(ctx, id) },
   edit: { tab: 'jobs', render: (id) => renderEditJob(ctx, id) },
-  new: { tab: 'jobs', render: () => renderNewJob(ctx) },
+  new: { tab: 'jobs', render: (arg) => renderNewJob(ctx, arg) },
   tests: { tab: 'jobs', render: (id) => renderEditTests(ctx, id) },
   print: { tab: 'jobs', render: (id) => renderPrint(ctx, id) },
   account: { tab: null, render: renderHome },
