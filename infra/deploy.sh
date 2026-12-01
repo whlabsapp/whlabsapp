@@ -44,6 +44,11 @@ if gcloud secrets describe "$SECRET_GOOGLE_ID" >/dev/null 2>&1 &&
 else
   echo "Note: Google sign-in is not configured yet (run infra/set-google-signin.sh); deploying without it."
 fi
+if gcloud secrets describe "$SECRET_CLAUDE_KEY" >/dev/null 2>&1; then
+  SECRETS="${SECRETS},ANTHROPIC_API_KEY=${SECRET_CLAUDE_KEY}:latest"
+else
+  echo "Note: no Claude API key stored yet (run infra/set-claude-key.sh); document reading stays off."
+fi
 
 say "Releasing the app"
 # --no-invoker-iam-check makes the service reachable from the internet; the app
