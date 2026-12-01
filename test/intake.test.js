@@ -107,6 +107,7 @@ test('intake: the office uploads a request, it is read, and jobs created from it
   assert.match(texts, /Document: notes\.txt\n\nTwo coupons, side bends to ASME IX/);
   assert.match(texts, /Customer says it is a rush\./);
   assert.match(body.system, /bends\.side/);
+  assert.match(texts, /The lab's existing customers:\nTitanium Engineers/);
 
   // the office reviews, then creates: two coupons from the first proposal
   const made = await office.post('/api/jobs', { ...r.result.jobs[0], customer: 'Titanium Engineers', copies: 2, intakeId: id, intakeProposal: 0 });

@@ -96,7 +96,8 @@ export function intakeRoutes({ config, pool, storage }) {
         else if (c.mode !== 'skip') documents.push({ name: f.name, mode: c.mode, data, mediaType: c.mediaType });
       }
       if (!documents.length && !claimed.note) throw new Error('None of the files could be read automatically. Enter the job by hand; the files can still be attached to it.');
-      const { proposal, usage } = await readRequest(config, { documents, note: claimed.note });
+      const customers = (await pool.query('SELECT name FROM customers ORDER BY name LIMIT 1500')).rows.map((r) => r.name);
+      const { proposal, usage } = await readRequest(config, { documents, note: claimed.note, customers });
       await pool.query("UPDATE intakes SET status = 'read', result = $2, usage = $3, updated_at = now() WHERE id = $1", [claimed.id, JSON.stringify(proposal), JSON.stringify(usage)]);
       await audit(pool, req, 'intake.read', { entity: 'intake', entityId: claimed.id, detail: { jobs: proposal.jobs.length, ...usage } });
     } catch (err) {

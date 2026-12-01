@@ -14,6 +14,11 @@ Rules:
 - Record only what the documents say. Leave a field empty when it is not stated; never guess a PO number, due date, specification or contact detail.
 - One job per coupon or sample that needs its own traveler. Welder qualifications are one job per welder and position. If several identical coupons are covered by one description, record one job and set "coupons" to how many.
 - W.H. Laboratories, WH Labs and Whitehouse Lab are the lab itself, never the customer. The customer is the company sending the work.
+- Customer names: when the sender is one of the lab's existing customers listed in the message, use that exact name (for example a form headed KONECRANES is the existing customer "Konecranes NDT Company").
+- A handwritten number in the form YY-MMDD-NN (for example 26-1006-13, or a range such as 26-1006-10/15) is the lab's own lab number, written on the paper by lab staff. Never record it as the customer's tag, job or PO number. When such numbers are written beside individual lines (for example -12/13 beside one welder's 3G/4G line), they show how the lab split the request into jobs: one job per number, in that order.
+- tagNumber is the customer's own tag, job or work order number. For a welder qualification with no such number, use "Welder qualification".
+- Welder qualification descriptions follow this pattern: thickness and material, "Welded plate" or "Welded pipe", position, welder name, for example: 1" A36 Welded plate, 4G, Ramon Ramirez. The acceptance code (AWS D14.1, ASME IX) goes in the test's spec box, not in the description. A line listing two positions (3G / 4G) is two coupons and two jobs, one per position.
+- Do not use remarks to explain your reading of the form; put doubts in "check".
 - materialDescription follows the lab's style: size and material, form, then identifiers, for example: 1/2" 4140 Welded plate, WPS: BFS-4140-ISO, 2G, ENiCrFe-3, Justin Jones. Include heat numbers, WPS, position, process, filler, welder name and stamp when given.
 - poNumber: use "Verbal" only if the documents say the order is verbal.
 - dueOn: a date as YYYY-MM-DD only when a due or need-by date is stated. Mark rush when the request says rush, expedite, ASAP or overtime.
@@ -95,7 +100,7 @@ export function tidyProposal(input) {
 }
 
 // documents: [{ name, mode: 'text'|'pdf'|'image', text?, data?: Buffer, mediaType? }]
-export function buildRequest({ model, documents, note, today }) {
+export function buildRequest({ model, documents, note, today, customers = [] }) {
   const content = [];
   for (const d of documents) {
     if (d.mode === 'pdf') content.push({ type: 'text', text: `Document: ${d.name} (scanned)` }, { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: d.data.toString('base64') } });
@@ -103,6 +108,7 @@ export function buildRequest({ model, documents, note, today }) {
     else content.push({ type: 'text', text: `Document: ${d.name}\n\n${d.text}` });
   }
   if (note) content.push({ type: 'text', text: `Typed in by lab staff (an email or their own notes):\n\n${note}` });
+  if (customers.length) content.push({ type: 'text', text: `The lab's existing customers:\n${customers.join('\n')}` });
   content.push({ type: 'text', text: `Today is ${today}. Record this request with the record_request tool.` });
   return { model, max_tokens: 6000, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'auto' }, messages: [{ role: 'user', content }] };
 }
@@ -131,9 +137,9 @@ async function callClaude(config, body) {
   return data;
 }
 
-export async function readRequest(config, { documents, note }) {
+export async function readRequest(config, { documents, note, customers }) {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(new Date());
-  const body = buildRequest({ model: config.claude.model, documents, note, today });
+  const body = buildRequest({ model: config.claude.model, documents, note, today, customers });
   const data = await (config.claude.call || callClaude)(config, body);
   const call = (data.content || []).find((b) => b.type === 'tool_use' && b.name === TOOL.name);
   if (!call) throw new Error('The AI answered without recording any jobs. Try again, or enter the job by hand.');
