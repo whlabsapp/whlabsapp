@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { after, before, test } from 'node:test';
 import zlib from 'node:zlib';
 import { convert } from '../src/convert.js';
-import { tidyProposal } from '../src/extract.js';
+import { matchCustomer, tidyProposal } from '../src/extract.js';
 import { startApp } from './helpers.js';
 
 // A stand-in for the Claude API: records what it was sent and answers with a canned proposal.
@@ -107,7 +107,8 @@ test('intake: the office uploads a request, it is read, and jobs created from it
   assert.match(texts, /Document: notes\.txt\n\nTwo coupons, side bends to ASME IX/);
   assert.match(texts, /Customer says it is a rush\./);
   assert.match(body.system, /bends\.side/);
-  assert.match(texts, /The lab's existing customers:\nTitanium Engineers/);
+  assert.doesNotMatch(texts, /existing customers/);
+  assert.equal(r.result.jobs[0].customer, 'Titanium Engineers'); // read as 'titanium engineers', matched to the existing customer
 
   // the office reviews, then creates: two coupons from the first proposal
   const made = await office.post('/api/jobs', { ...r.result.jobs[0], customer: 'Titanium Engineers', copies: 2, intakeId: id, intakeProposal: 0 });
@@ -147,4 +148,13 @@ test('real text PDFs are read here; scans are sent as they are', { skip: !fs.exi
   assert.equal(text.mode, 'text');
   assert.match(text.text, /PH00098809/);
   assert.deepEqual(await convert('titanium-po.pdf', fs.readFileSync('/tmp/intake/titanium-po.pdf')), { mode: 'pdf', pages: 1 });
+});
+
+test('customer names read from a request are matched to existing customers when unambiguous', () => {
+  const list = ['Konecranes NDT Company', 'Glex, Inc.', 'Houston Plating', 'Houston Process and Design', 'ASRC Federal Systems Solutions'];
+  assert.equal(matchCustomer('KONECRANES', list), 'Konecranes NDT Company');
+  assert.equal(matchCustomer('Glex Inc', list), 'Glex, Inc.');
+  assert.equal(matchCustomer('ASRC Federal', list), 'ASRC Federal Systems Solutions');
+  assert.equal(matchCustomer('Houston', list), 'Houston'); // two candidates: left as read
+  assert.equal(matchCustomer('Barr Field Services', list), 'Barr Field Services');
 });

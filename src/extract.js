@@ -12,9 +12,8 @@ Customers send purchase orders, their own forms, emails, shipping papers and han
 
 Rules:
 - Record only what the documents say. Leave a field empty when it is not stated; never guess a PO number, due date, specification or contact detail.
-- One job per coupon or sample that needs its own traveler. Welder qualifications are one job per welder and position. If several identical coupons are covered by one description, record one job and set "coupons" to how many.
+- One job per coupon or sample that needs its own traveler. Welder qualifications are one job per welder and position. Several identical parts on one order line that get the same tests (for example 4 nozzles for MP and LP) are ONE job: start materialDescription with the quantity in brackets, for example "(4) Nozzle Stub End ...", and leave "coupons" at 1. Use "coupons" above 1 only when the documents ask for a separate report for each piece.
 - W.H. Laboratories, WH Labs and Whitehouse Lab are the lab itself, never the customer. The customer is the company sending the work.
-- Customer names: when the sender is one of the lab's existing customers listed in the message, use that exact name (for example a form headed KONECRANES is the existing customer "Konecranes NDT Company").
 - A handwritten number in the form YY-MMDD-NN (for example 26-1006-13, or a range such as 26-1006-10/15) is the lab's own lab number, written on the paper by lab staff. Never record it as the customer's tag, job or PO number. When such numbers are written beside individual lines (for example -12/13 beside one welder's 3G/4G line), they show how the lab split the request into jobs: one job per number, in that order.
 - tagNumber is the customer's own tag, job or work order number; leave it empty when none is given.
 - Welder qualification descriptions follow this pattern: thickness and material, "Welded plate" or "Welded pipe", position, welder name, for example: 1" A36 Welded plate, 4G, Ramon Ramirez. The acceptance code (AWS D14.1, ASME IX) goes in the test's spec box, not in the description. A line listing two positions (3G / 4G) is two coupons and two jobs, one per position.
@@ -103,8 +102,23 @@ export function tidyProposal(input) {
   return { summary: clip(input?.summary, 600), jobs, questions: lines(input?.questions) };
 }
 
+// Matches a name read from a request to one of the lab's existing customers, so the
+// same company is not added twice. Exact match first (ignoring case and punctuation);
+// otherwise the single customer whose name starts with it, or that it starts with
+// ("Konecranes" -> "Konecranes NDT Company"). Anything ambiguous is left as read.
+const plainName = (v) => String(v).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/\b(inc|llc|ltd|co|corp|corporation|company|lp)\b/g, ' ').replace(/\s+/g, ' ').trim();
+export function matchCustomer(name, customers) {
+  const want = plainName(name);
+  if (!want) return name;
+  const plain = customers.map((c) => [c, plainName(c)]).filter(([, p]) => p);
+  const exact = plain.filter(([, p]) => p === want);
+  if (exact.length) return exact[0][0];
+  const near = plain.filter(([, p]) => p.startsWith(`${want} `) || want.startsWith(`${p} `));
+  return near.length === 1 ? near[0][0] : name;
+}
+
 // documents: [{ name, mode: 'text'|'pdf'|'image', text?, data?: Buffer, mediaType? }]
-export function buildRequest({ model, documents, note, today, customers = [] }) {
+export function buildRequest({ model, documents, note, today }) {
   const content = [];
   for (const d of documents) {
     if (d.mode === 'pdf') content.push({ type: 'text', text: `Document: ${d.name} (scanned)` }, { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: d.data.toString('base64') } });
@@ -112,7 +126,6 @@ export function buildRequest({ model, documents, note, today, customers = [] }) 
     else content.push({ type: 'text', text: `Document: ${d.name}\n\n${d.text}` });
   }
   if (note) content.push({ type: 'text', text: `Typed in by lab staff (an email or their own notes):\n\n${note}` });
-  if (customers.length) content.push({ type: 'text', text: `The lab's existing customers:\n${customers.join('\n')}` });
   content.push({ type: 'text', text: `Today is ${today}. Record this request with the record_request tool.` });
   return { model, max_tokens: 6000, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'auto' }, messages: [{ role: 'user', content }] };
 }
@@ -143,9 +156,11 @@ async function callClaude(config, body) {
 
 export async function readRequest(config, { documents, note, customers }) {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(new Date());
-  const body = buildRequest({ model: config.claude.model, documents, note, today, customers });
+  const body = buildRequest({ model: config.claude.model, documents, note, today });
   const data = await (config.claude.call || callClaude)(config, body);
   const call = (data.content || []).find((b) => b.type === 'tool_use' && b.name === TOOL.name);
   if (!call) throw new Error('The AI answered without recording any jobs. Try again, or enter the job by hand.');
-  return { proposal: tidyProposal(call.input), usage: costOf(data.model || config.claude.model, data.usage) };
+  const proposal = tidyProposal(call.input);
+  for (const job of proposal.jobs) job.customer = matchCustomer(job.customer, customers || []);
+  return { proposal, usage: costOf(data.model || config.claude.model, data.usage) };
 }
