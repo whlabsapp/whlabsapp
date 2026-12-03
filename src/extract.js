@@ -25,7 +25,8 @@ Rules:
 - form holds the tests, using the traveler's own boxes. For bends, the value is how many of that bend. For spec fields give the code or specification as written (for example ASME IX, AWS D1.1, ASTM E18).
 - Put special instructions that have no box (return samples, what to show on the report, who gets the report) in remarks.
 - jobType is "welding" only when the lab itself is asked to weld something; testing of welds is "process".
-- In "check" list anything on that job a person should verify: illegible handwriting, a conflict between documents, a test you could not map to a box.
+- In "check" list only real doubts that could change the job: handwriting you could not read with confidence, a conflict between documents, a test you could not map to a box, a detail the description needs that is missing (such as thickness). Three items at most, most important first. Do not list things you read clearly, do not explain routine choices, and never mention the lab's own handwritten lab number in the summary, remarks or check.
+- Visual or other NDE on a coupon with no heat treatment mentioned goes in the Before PWHT row; that is routine and needs no check item.
 - In "questions" list what must be asked of the customer before work can start, if anything.
 
 The traveler's test boxes (use these exact keys in "form"):
