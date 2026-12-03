@@ -16,7 +16,9 @@ const shortDate = (iso) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice
 function dueTag(job) {
   if (!job.dueOn) return el('span', { class: 'tag' }, 'No due date');
   const t = todayIso();
-  if (job.archivedAt) return el('span', { class: 'tag' }, `Due ${shortDate(job.dueOn)}`);
+  const sts = Object.values(job.departments || {});
+  const finished = sts.length > 0 && sts.every((st) => st === 'COMPLETE' || st === 'N/A');
+  if (job.archivedAt || finished) return el('span', { class: 'tag' }, `Due ${shortDate(job.dueOn)}`);
   if (job.dueOn < t) return el('span', { class: 'tag off' }, `Overdue ${shortDate(job.dueOn)}`);
   if (job.dueOn === t) return el('span', { class: 'tag warn' }, 'Due today');
   return el('span', { class: 'tag' }, `Due ${shortDate(job.dueOn)}`);
@@ -35,7 +37,11 @@ function flags(job) {
 
 function jobRow(job, nav) {
   const order = options.departments.filter((d) => job.departments[d]);
-  return el('button', { class: 'job', type: 'button', onclick: () => nav(`job/${job.id}`) },
+  // Past due with work still open pulses, as on the old board; finished or archived labs do not.
+  const open = Object.values(job.departments).some((st) => st !== 'COMPLETE' && st !== 'N/A');
+  const late = !job.archivedAt && open && job.dueOn && job.dueOn < todayIso();
+  const cls = ['job', late && 'late', !job.archivedAt && job.rush && 'rush', !job.archivedAt && !job.rush && job.prioritize && 'pri'].filter(Boolean).join(' ');
+  return el('button', { class: cls, type: 'button', onclick: () => nav(`job/${job.id}`) },
     el('div', { class: 'job-id' }, el('b', {}, job.labNumber), el('span', {}, `Report ${job.reportNumber}`), job.letter ? el('i', { class: 'letter' }, job.letter) : null),
     el('div', { class: 'job-main' },
       el('div', {}, el('b', {}, job.customer), ' ', flags(job), ' ', dueTag(job)),

@@ -297,3 +297,15 @@ label.check { display: inline-flex; align-items: center; gap: 8px; }
 @media print { .viewas { display: none; } }
 
 pre.invite { white-space: pre-wrap; background: var(--surface); color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: inherit; font-size: 14px; margin: 6px 0 0; }
+
+/* Board urgency, carried over from the old board: rush and priority get a heavy
+   left edge; an overdue lab with work still open pulses slowly. */
+.job { position: relative; }
+.job.rush { border-left: 5px solid #d03b3b; }
+.job.pri { border-left: 5px solid #01c8d4; }
+.job.late { border-left: 5px solid #d03b3b; }
+.job.late::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: rgba(208, 59, 59, .20); pointer-events: none; }
+.job.late > * { position: relative; }
+@keyframes latePulse { 0%, 100% { opacity: 1; } 50% { opacity: .12; } }
+@media (prefers-reduced-motion: no-preference) { .job.late::before { animation: latePulse 3.6s ease-in-out infinite; } }
+@media print { .job.late::before { display: none; } }
