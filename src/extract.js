@@ -16,13 +16,16 @@ Rules:
 - W.H. Laboratories, WH Labs and Whitehouse Lab are the lab itself, never the customer. The customer is the company sending the work.
 - Customer names: when the sender is one of the lab's existing customers listed in the message, use that exact name (for example a form headed KONECRANES is the existing customer "Konecranes NDT Company").
 - A handwritten number in the form YY-MMDD-NN (for example 26-1006-13, or a range such as 26-1006-10/15) is the lab's own lab number, written on the paper by lab staff. Never record it as the customer's tag, job or PO number. When such numbers are written beside individual lines (for example -12/13 beside one welder's 3G/4G line), they show how the lab split the request into jobs: one job per number, in that order.
-- tagNumber is the customer's own tag, job or work order number. For a welder qualification with no such number, use "Welder qualification".
+- tagNumber is the customer's own tag, job or work order number; leave it empty when none is given.
 - Welder qualification descriptions follow this pattern: thickness and material, "Welded plate" or "Welded pipe", position, welder name, for example: 1" A36 Welded plate, 4G, Ramon Ramirez. The acceptance code (AWS D14.1, ASME IX) goes in the test's spec box, not in the description. A line listing two positions (3G / 4G) is two coupons and two jobs, one per position.
 - Do not use remarks to explain your reading of the form; put doubts in "check".
 - materialDescription follows the lab's style: size and material, form, then identifiers, for example: 1/2" 4140 Welded plate, WPS: BFS-4140-ISO, 2G, ENiCrFe-3, Justin Jones. Include heat numbers, WPS, position, process, filler, welder name and stamp when given.
 - poNumber: use "Verbal" only if the documents say the order is verbal.
 - dueOn: a date as YYYY-MM-DD only when a due or need-by date is stated. Mark rush when the request says rush, expedite, ASAP or overtime.
 - form holds the tests, using the traveler's own boxes. For bends, the value is how many of that bend. For spec fields give the code or specification as written (for example ASME IX, AWS D1.1, ASTM E18).
+- Tensile tests on a welded coupon for a welder or procedure qualification are reduced-section tensiles: tick RST, one tensile row per tensile requested (two rows at most).
+- When a number of tests is given but a detail the boxes need is not (for example "4 bends" with no root/face/side), do not drop the number: start remarks with it (for example "4 bends requested, type not stated") and add a check item.
+- The summary is written for lab staff in plain statements; never write in the first person.
 - Put special instructions that have no box (return samples, what to show on the report, who gets the report) in remarks.
 - jobType is "welding" only when the lab itself is asked to weld something; testing of welds is "process".
 - In "check" list only real doubts that could change the job: handwriting you could not read with confidence, a conflict between documents, a test you could not map to a box, a detail the description needs that is missing (such as thickness). Three items at most, most important first. Do not list things you read clearly, do not explain routine choices, and never mention the lab's own handwritten lab number in the summary, remarks or check.
