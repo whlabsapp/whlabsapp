@@ -2,8 +2,8 @@
 import express from 'express';
 import { audit } from '../audit.js';
 import { withTransaction } from '../db.js';
-import { generatePassword, generatePin, hashSecret, randomToken, sha256 } from '../secrets.js';
-import { COOKIE, DEVICE_TTL_MS, clearCookie, publicUser, requireAdmin, setCookie } from '../session.js';
+import { generatePassword, generatePin, hashSecret, randomToken, sha256, signToken } from '../secrets.js';
+import { COOKIE, DEVICE_TTL_MS, VIEW_AS_TTL_MS, clearCookie, publicUser, requireAdmin, setCookie } from '../session.js';
 
 export const ROLES = ['admin', 'office', 'signatory', 'tech'];
 export const DEPARTMENTS = ['NDE', 'Metallurgical', 'Mechanical', 'Chemical', 'Welding', 'Office'];
@@ -174,6 +174,20 @@ export function adminRoutes({ config, pool }) {
     )).rows[0];
     await audit(pool, req, 'user.pin_removed', { entity: 'user', entityId: id });
     res.json({ user: publicUser(row) });
+  });
+
+  // View as: the admin sees the app as this person does, for 30 minutes or until
+  // stopped. Nothing can be changed while it is on, so nothing is ever done in
+  // another person's name.
+  router.post('/api/admin/view-as/:id', async (req, res) => {
+    if (!/^\d+$/.test(req.params.id)) return res.status(404).json({ error: 'No such person.' });
+    const other = (await pool.query('SELECT id, display_name, active FROM users WHERE id = $1', [req.params.id])).rows[0];
+    if (!other) return res.status(404).json({ error: 'No such person.' });
+    if (String(other.id) === req.user.id) return res.status(400).json({ error: 'That is you.' });
+    if (!other.active) return res.status(400).json({ error: 'This person is turned off and cannot sign in, so there is nothing to view.' });
+    setCookie(res, config, COOKIE.viewAs, signToken({ a: req.user.id, u: String(other.id), exp: Date.now() + VIEW_AS_TTL_MS }, config.sessionSecret), VIEW_AS_TTL_MS);
+    await audit(pool, req, 'admin.view_as_started', { entity: 'user', entityId: other.id, detail: { viewed: other.display_name } });
+    res.json({ ok: true });
   });
 
   router.post('/api/admin/users/:id/reset-password', async (req, res) => {

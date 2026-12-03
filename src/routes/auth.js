@@ -234,7 +234,7 @@ export function authRoutes({ config, pool }) {
 
   router.get('/api/me', (req, res) => {
     if (!req.user) return res.status(401).json({ error: 'Please sign in.' });
-    res.json({ user: req.user, session: req.session, device: req.device });
+    res.json({ user: req.user, session: req.session, device: req.device, viewAs: req.viewAs ? { admin: req.viewAs.admin.displayName, until: req.viewAs.until } : null });
   });
 
   return router;

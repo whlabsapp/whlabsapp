@@ -10,7 +10,8 @@ import { reportRoutes } from './routes/reports.js';
 import { referenceRoutes } from './routes/reference.js';
 import { syncRoutes } from './routes/sync.js';
 import { createStorage } from './storage.js';
-import { sessionMiddleware } from './session.js';
+import { audit } from './audit.js';
+import { COOKIE, clearCookie, sessionMiddleware } from './session.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -80,6 +81,24 @@ export function createApp({ config, pool }) {
   });
 
   app.use(sessionMiddleware({ config, pool }));
+
+  // While an admin is viewing as someone else, nothing can be changed, and that
+  // person's saved signature is not shown. Stopping is the one thing allowed.
+  app.use((req, res, next) => {
+    if (!req.viewAs) return next();
+    if (req.path === '/api/view-as/stop' || req.path === '/auth/logout') {
+      // back to the admin's own view; what follows is recorded under the admin's name
+      const seen = req.user.displayName;
+      req.user = req.viewAs.admin; req.viewAs = null;
+      clearCookie(res, config, COOKIE.viewAs);
+      if (req.path === '/auth/logout') return next();
+      return audit(pool, req, 'admin.view_as_stopped', { entity: 'user', detail: { viewed: seen } }).then(() => res.json({ ok: true }), next);
+    }
+    if (req.path === '/api/sync/tick') return res.json({ ok: true, skipped: true });
+    if (req.path.startsWith('/api/me/signature')) return res.status(404).end();
+    if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(403).json({ error: `You are viewing as ${req.user.displayName}. Nothing can be changed in this mode. Press "Stop viewing" first.` });
+    next();
+  });
 
   const signInLimit = attemptLimiter({ windowMs: 10 * 60 * 1000, max: 60 });
   app.use(['/auth/password', '/auth/pin'], signInLimit);

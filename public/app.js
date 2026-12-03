@@ -203,6 +203,7 @@ async function renderPeople() {
       el('td', {}, when(u.lastLoginAt)),
       el('td', {}, el('div', { class: 'acts' },
         el('button', { class: 'btn small', type: 'button', onclick: () => editPerson(u) }, 'Edit'),
+        u.active && u.id !== me.user.id ? el('button', { class: 'btn small', type: 'button', onclick: async () => { try { await api('POST', `/api/admin/view-as/${u.id}`); location.href = '/'; } catch (err) { clear(notice).append(msg(err.message)); } } }, 'View as') : null,
         el('button', { class: 'btn small', type: 'button', onclick: () => act(() => api('POST', `/api/admin/users/${u.id}/reset-pin`)) }, u.hasPin ? 'Reset PIN' : 'Give PIN'),
         u.authType === 'local' ? el('button', { class: 'btn small', type: 'button', onclick: () => act(() => api('POST', `/api/admin/users/${u.id}/reset-password`)) }, u.hasPassword ? 'Reset password' : 'Give password') : null,
         el('button', { class: `btn small ${u.active ? 'danger' : ''}`, type: 'button', onclick: () => act(() => api('PATCH', `/api/admin/users/${u.id}`, { active: !u.active }).then(() => null)) }, u.active ? 'Turn off' : 'Turn on')))))));
@@ -293,6 +294,11 @@ try {
     // the menu closes when anything outside it is tapped
     document.addEventListener('click', (e) => { const m = document.getElementById('userMenu'); if (m.open && !m.contains(e.target)) m.open = false; });
     if (me.session.kind === 'pin') document.getElementById('signOut').textContent = 'Switch user';
+    if (me.viewAs) {
+      document.body.prepend(el('div', { class: 'viewas', role: 'status' },
+        el('span', {}, el('b', {}, `Viewing as ${me.user.displayName}`), ` · view only, nothing can be changed · you are ${me.viewAs.admin}`),
+        el('button', { class: 'btn small', type: 'button', onclick: async () => { await api('POST', '/api/view-as/stop'); location.href = '/#settings/people'; location.reload(); } }, 'Stop viewing')));
+    }
     route_();
   }
 } catch {

@@ -10,7 +10,8 @@ export const FULL_TTL_MS = 12 * 60 * 60 * 1000;
 export const PIN_TTL_MS = 30 * 60 * 1000;
 export const DEVICE_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 
-export const COOKIE = { session: 'wh_session', device: 'wh_device', oauth: 'wh_oauth' };
+export const COOKIE = { session: 'wh_session', device: 'wh_device', oauth: 'wh_oauth', viewAs: 'wh_viewas' };
+export const VIEW_AS_TTL_MS = 30 * 60 * 1000;
 
 export function parseCookies(header) {
   const out = {};
@@ -97,6 +98,13 @@ export function sessionMiddleware({ config, pool }) {
         if (session.k === 'pin' && session.exp - Date.now() < PIN_TTL_MS / 2) {
           const fresh = issueSession(res, config, row, 'pin', session.d);
           req.session.expiresAt = fresh.exp;
+        }
+        // View as: an admin on a full sign-in looks at the app as another person
+        // would see it. It is a look only; every change is refused (see app.js).
+        const view = verifyToken(req.cookies[COOKIE.viewAs], config.sessionSecret);
+        if (view && view.a === req.user.id && session.k === 'full' && req.user.roles.includes('admin')) {
+          const other = (await pool.query('SELECT * FROM users WHERE id = $1 AND active', [view.u])).rows[0];
+          if (other) { req.viewAs = { admin: req.user, until: view.exp }; req.user = publicUser(other); }
         }
       }
     }
