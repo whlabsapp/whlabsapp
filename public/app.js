@@ -189,7 +189,7 @@ async function renderPeople() {
   };
 
   const table = el('table', {},
-    el('thead', {}, el('tr', {}, ['Name', 'Signs in with', 'Roles', 'Last sign-in', ''].map((h) => el('th', {}, h)))),
+    el('thead', {}, el('tr', {}, ['Name', 'Signs in with', 'Roles', '', 'Last sign-in', ''].map((h) => el('th', {}, h)))),
     el('tbody', {}, users.map((u) => el('tr', { class: u.active ? '' : 'off' },
       el('td', {}, el('b', {}, u.displayName), el('div', { class: 'hint' }, u.department || '')),
       el('td', {}, u.authType === 'google' ? u.email : u.username,
@@ -200,10 +200,10 @@ async function renderPeople() {
           u.pinLocked || u.passwordLocked ? el('span', { class: 'tag warn' }, 'Locked') : null,
           u.active ? null : el('span', { class: 'tag off' }, 'Off'))),
       el('td', {}, u.roles.map((r) => el('span', { class: 'tag' }, r))),
+      el('td', {}, u.active && u.id !== me.user.id ? el('button', { class: 'btn small', type: 'button', onclick: async () => { try { await api('POST', `/api/admin/view-as/${u.id}`); location.href = '/'; } catch (err) { clear(notice).append(msg(err.message)); } } }, 'View as') : null),
       el('td', {}, when(u.lastLoginAt)),
       el('td', {}, el('div', { class: 'acts' },
         el('button', { class: 'btn small', type: 'button', onclick: () => editPerson(u) }, 'Edit'),
-        u.active && u.id !== me.user.id ? el('button', { class: 'btn small', type: 'button', onclick: async () => { try { await api('POST', `/api/admin/view-as/${u.id}`); location.href = '/'; } catch (err) { clear(notice).append(msg(err.message)); } } }, 'View as') : null,
         el('button', { class: 'btn small', type: 'button', onclick: () => act(() => api('POST', `/api/admin/users/${u.id}/reset-pin`)) }, u.hasPin ? 'Reset PIN' : 'Give PIN'),
         u.authType === 'local' ? el('button', { class: 'btn small', type: 'button', onclick: () => act(() => api('POST', `/api/admin/users/${u.id}/reset-password`)) }, u.hasPassword ? 'Reset password' : 'Give password') : null,
         el('button', { class: `btn small ${u.active ? 'danger' : ''}`, type: 'button', onclick: () => act(() => api('PATCH', `/api/admin/users/${u.id}`, { active: !u.active }).then(() => null)) }, u.active ? 'Turn off' : 'Turn on')))))));
