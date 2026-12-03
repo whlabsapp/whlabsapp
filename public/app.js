@@ -145,11 +145,14 @@ async function renderPeople() {
   const withPin = el('input', { type: 'checkbox', checked: true });
   const withPassword = el('input', { type: 'checkbox' });
   const passwordWrap = el('label', {}, withPassword, 'Also give a password (for signing in away from the tablets)');
+  const withInvite = el('input', { type: 'checkbox', checked: true });
+  const inviteWrap = el('label', { hidden: true }, withInvite, 'Email them an invitation');
   type.addEventListener('change', () => {
     const g = type.value === 'google';
     identLabel.textContent = g ? 'Email' : 'Username';
     passwordWrap.hidden = g;
     withPin.checked = !g;
+    inviteWrap.hidden = !g;
   });
   const addOut = el('div');
   const form = el('form', {
@@ -161,11 +164,12 @@ async function renderPeople() {
           displayName: name.value, authType: type.value,
           email: g ? ident.value : undefined, username: g ? undefined : ident.value,
           department: dept.value, roles: roleBoxes.filter((b) => b.checked).map((b) => b.value),
-          withPin: withPin.checked, withPassword: !g && withPassword.checked,
+          withPin: withPin.checked, withPassword: !g && withPassword.checked, invite: g && withInvite.checked,
         });
         const box = onceBox(r.user.displayName, r.tempPin, r.tempPassword);
         clear(view); await renderPeople();
-        view.prepend(box || msg(`Added ${r.user.displayName}.`, 'ok'));
+        view.prepend(box || msg(`Added ${r.user.displayName}.${r.invite?.sent ? ` An invitation was emailed to ${r.user.email}.` : ''}`, 'ok'));
+        if (r.invite && !r.invite.sent) view.prepend(inviteNotSent(r.user, r.invite));
         window.scrollTo(0, 0);
       } catch (err) { addOut.append(msg(err.message)); }
     },
@@ -174,10 +178,24 @@ async function renderPeople() {
     el('label', { class: 'f' }, 'Name', name), el('label', { class: 'f' }, 'Signs in with', type),
     el('label', { class: 'f' }, identLabel, ident), el('label', { class: 'f' }, 'Department', dept)),
   el('div', { class: 'checks' }, adminOptions.roles.map((r, i) => el('label', {}, roleBoxes[i], r))),
-  el('div', { class: 'checks' }, el('label', {}, withPin, 'Give a tablet PIN'), passwordWrap),
+  el('div', { class: 'checks' }, el('label', {}, withPin, 'Give a tablet PIN'), passwordWrap, inviteWrap),
   el('p', { class: 'hint' }, 'Roles: admin manages people and tablets; office creates and edits labs; signatory releases final reports; tech enters results.'),
   addOut, el('div', {}, el('button', { class: 'btn primary', type: 'submit' }, 'Add person')));
 
+  // What the admin sees when the email could not go out: why, and the wording to pass on by hand.
+  const inviteNotSent = (u, r) => el('div', { class: 'msg warn', role: 'alert' },
+    el('b', {}, `The invitation to ${u.email} was not sent. `), r.reason,
+    el('p', {}, 'Until email is set up you can send this yourself:'),
+    el('pre', { class: 'invite' }, `Subject: ${r.message.subject}\n\n${r.message.text}`));
+  const invite = async (u, button) => {
+    clear(notice); button.disabled = true;
+    try {
+      const r = await api('POST', `/api/admin/users/${u.id}/invite`);
+      clear(view); await renderPeople();
+      view.prepend(r.sent ? msg(`Invitation emailed to ${u.email}.`, 'ok') : inviteNotSent(u, r));
+      window.scrollTo(0, 0);
+    } catch (err) { notice.append(msg(err.message)); button.disabled = false; window.scrollTo(0, 0); }
+  };
   const act = async (fn) => {
     clear(notice);
     try {
@@ -195,6 +213,7 @@ async function renderPeople() {
       el('td', {}, u.authType === 'google' ? u.email : u.username,
         el('div', {},
           u.authType === 'google' ? el('span', { class: 'tag' }, 'Google') : null,
+          u.invitedAt && !u.lastLoginAt ? el('span', { class: 'tag warn', title: `Sent ${u.inviteCount} time${u.inviteCount === 1 ? '' : 's'}` }, `Invited ${when(u.invitedAt)}`) : null,
           u.hasPin ? el('span', { class: 'tag' }, u.mustChangePin ? 'Temp PIN' : 'PIN') : null,
           u.hasPassword ? el('span', { class: 'tag' }, u.mustChangePassword ? 'Temp password' : 'Password') : null,
           u.pinLocked || u.passwordLocked ? el('span', { class: 'tag warn' }, 'Locked') : null,
@@ -204,6 +223,7 @@ async function renderPeople() {
       el('td', {}, when(u.lastLoginAt)),
       el('td', {}, el('div', { class: 'acts' },
         el('button', { class: 'btn small', type: 'button', onclick: () => editPerson(u) }, 'Edit'),
+        u.email && u.active && !u.lastLoginAt ? el('button', { class: 'btn small', type: 'button', onclick: (e) => invite(u, e.currentTarget) }, u.invitedAt ? 'Resend invite' : 'Invite') : null,
         el('button', { class: 'btn small', type: 'button', onclick: () => act(() => api('POST', `/api/admin/users/${u.id}/reset-pin`)) }, u.hasPin ? 'Reset PIN' : 'Give PIN'),
         u.authType === 'local' ? el('button', { class: 'btn small', type: 'button', onclick: () => act(() => api('POST', `/api/admin/users/${u.id}/reset-password`)) }, u.hasPassword ? 'Reset password' : 'Give password') : null,
         el('button', { class: `btn small ${u.active ? 'danger' : ''}`, type: 'button', onclick: () => act(() => api('PATCH', `/api/admin/users/${u.id}`, { active: !u.active }).then(() => null)) }, u.active ? 'Turn off' : 'Turn on')))))));

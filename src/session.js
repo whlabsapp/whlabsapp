@@ -66,6 +66,8 @@ export function publicUser(row) {
     pinLocked: row.pin_locked_until != null && new Date(row.pin_locked_until) > new Date(),
     passwordLocked: row.password_locked_until != null && new Date(row.password_locked_until) > new Date(),
     lastLoginAt: row.last_login_at,
+    invitedAt: row.invited_at ?? null,
+    inviteCount: row.invite_count ?? 0,
     createdAt: row.created_at,
   };
 }

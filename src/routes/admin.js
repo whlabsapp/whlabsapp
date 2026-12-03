@@ -1,6 +1,7 @@
 // Manage users, tablets and the audit log. Admins only, full sign-in only.
 import express from 'express';
 import { audit } from '../audit.js';
+import { sendMail } from '../mail.js';
 import { withTransaction } from '../db.js';
 import { generatePassword, generatePin, hashSecret, randomToken, sha256, signToken } from '../secrets.js';
 import { COOKIE, DEVICE_TTL_MS, VIEW_AS_TTL_MS, clearCookie, publicUser, requireAdmin, setCookie } from '../session.js';
@@ -88,8 +89,52 @@ export function adminRoutes({ config, pool }) {
       throw err;
     }
     await audit(pool, req, 'user.created', { entity: 'user', entityId: row.id, detail: { authType, roles, department } });
+    const invite = body.invite === true && row.email ? await sendInvite(req, row) : null;
     // Temporary credentials are shown once here and never stored in readable form.
-    res.status(201).json({ user: publicUser(row), tempPin, tempPassword });
+    res.status(201).json({ user: invite?.user || publicUser(row), tempPin, tempPassword, invite: invite && { sent: invite.sent, reason: invite.reason, message: invite.message } });
+  });
+
+  // ---- invitations ----
+  // An invitation is an email saying the person has been added and how to sign
+  // in. It carries no password or secret link: the person signs in with their own
+  // Google account, so a forwarded or intercepted invitation opens nothing.
+  const inviteText = (req, row) => {
+    const url = config.publicUrl || `${req.protocol}://${req.get('host')}`;
+    const access = [row.roles.join(', '), row.department].filter(Boolean).join(' · ');
+    return {
+      subject: 'You have been added to the W.H. Laboratories app',
+      text: [
+        `Hi ${row.display_name.split(/\s+/)[0]},`, '',
+        `${req.user.displayName} has added you to the W.H. Laboratories app, where the lab's work is tracked.`, '',
+        `Open it here: ${url}`,
+        `Choose "Sign in with Google" and use your ${row.email} account. There is no new password to remember.`, '',
+        `Your access: ${access}.`, '',
+        'If you were not expecting this, reply to this email.',
+      ].join('\n'),
+    };
+  };
+  async function sendInvite(req, row) {
+    const message = inviteText(req, row);
+    try {
+      await sendMail(config, { to: row.email, ...message });
+    } catch (err) {
+      // not sent: the admin gets the wording to pass on by hand
+      return { sent: false, reason: err.message, message };
+    }
+    const updated = (await pool.query('UPDATE users SET invited_at = now(), invite_count = invite_count + 1 WHERE id = $1 RETURNING *', [row.id])).rows[0];
+    await audit(pool, req, updated.invite_count > 1 ? 'user.invite_resent' : 'user.invited', { entity: 'user', entityId: row.id, detail: { to: row.email } });
+    return { sent: true, user: publicUser(updated) };
+  }
+
+  router.post('/api/admin/users/:id/invite', async (req, res) => {
+    if (!/^\d+$/.test(req.params.id)) return res.status(404).json({ error: 'No such person.' });
+    const row = (await pool.query('SELECT * FROM users WHERE id = $1', [req.params.id])).rows[0];
+    if (!row) return res.status(404).json({ error: 'No such person.' });
+    if (!row.email) return res.status(400).json({ error: 'This person signs in with a username, so there is no address to send an invitation to. Give them their temporary PIN or password in person.' });
+    if (!row.active) return res.status(400).json({ error: 'This person is turned off. Turn them on before inviting them.' });
+    if (row.invited_at && Date.now() - new Date(row.invited_at).getTime() < 60000) return res.status(429).json({ error: 'An invitation was sent to this person less than a minute ago.' });
+    const r = await sendInvite(req, row);
+    res.json({ sent: r.sent, reason: r.reason, message: r.sent ? undefined : r.message, user: r.user || publicUser(row) });
   });
 
   router.patch('/api/admin/users/:id', async (req, res) => {

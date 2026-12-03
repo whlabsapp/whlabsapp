@@ -28,6 +28,7 @@ WIF_PROVIDER="whlabsapp-repo"
 
 HOSTED_DOMAIN="whlabs.com"
 BOOTSTRAP_ADMIN_EMAIL="orders@whlabs.com"
+MAIL_SENDER="orders@whlabs.com"          # invitations are sent from this mailbox
 
 # Cloud Run gives every service this fixed address.
 PUBLIC_URL="https://${SERVICE}-${PROJECT_NUMBER}.${REGION}.run.app"

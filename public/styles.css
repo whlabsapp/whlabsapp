@@ -295,3 +295,5 @@ label.check { display: inline-flex; align-items: center; gap: 8px; }
 /* view as */
 .viewas { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: flex; gap: 14px; align-items: center; justify-content: center; flex-wrap: wrap; padding: 8px 14px; background: #f2c200; color: #1b1b1b; font-size: 14px; }
 @media print { .viewas { display: none; } }
+
+pre.invite { white-space: pre-wrap; background: var(--surface); color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: inherit; font-size: 14px; margin: 6px 0 0; }
