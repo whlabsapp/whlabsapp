@@ -11,7 +11,8 @@ stay exactly as the lab made them. Re-run this if the lab changes a report form.
 config.json:
   fields     names for the report's fill-in fields, in the order they appear
   texts      {"text on the finished report": "name"} for values typed outside fields
-  unsignAfter  text after which pictures (signatures) are removed
+  unsignAfter  text after which every picture is a signature
+  signatures   who each of those pictures belongs to, in order: [{"role": "tester"}, {"role": "signatory"}]
 """
 import json, re, sys, zipfile, html
 
@@ -71,13 +72,26 @@ rows = [m for m in re.finditer(r'<w:tr\b.*?</w:tr>', xml, re.S) if '{{r.' in m.g
 for m in reversed(rows[1:]):
     xml = xml[:m.start()] + xml[m.end():]
 
-# 4. signatures out
+# 4. signatures: each signature picture after the given text becomes an empty,
+# named slot ("rIdSigTester", "rIdSigSignatory"). The picture itself is taken out
+# of the file; the app puts a signature there only when that person signs.
 dropped = []
 if cfg.get('unsignAfter'):
     at = xml.index(html.escape(cfg['unsignAfter'], quote=False))
     head, tail = xml[:at], xml[at:]
-    dropped = re.findall(r'r:embed="(\w+)"', ''.join(re.findall(r'<w:drawing>.*?</w:drawing>', tail, re.S)))
-    tail = re.sub(r'<w:r>(?:(?!</w:r>).)*?<w:drawing>.*?</w:drawing></w:r>', '', tail, flags=re.S)
+    slots = list(cfg.get('signatures', []))
+    def slot(m):
+        d = m.group(0)
+        dropped.append(re.search(r'r:embed="(\w+)"', d).group(1))
+        if not slots: sys.exit('more signature pictures than names in the config')
+        sig = slots.pop(0)
+        d = re.sub(r'r:embed="\w+"', 'r:embed="rIdSig%s"' % sig['role'].capitalize(), d)
+        d = re.sub(r' descr="[^"]*"', '', d)
+        if 'cx' in sig:  # a wider box than the lab's picture had
+            d = re.sub(r'(<(?:wp:extent|a:ext) )cx="\d+" cy="\d+"', r'\1cx="%d" cy="%d"' % (sig['cx'], sig['cy']), d)
+        return d
+    tail = re.sub(r'<w:drawing>.*?</w:drawing>', slot, tail, flags=re.S)
+    if slots: sys.exit('fewer signature pictures than names in the config')
     xml = head + tail
 rels = z.read('word/_rels/document.xml.rels').decode('utf8')
 gone = set()
@@ -96,4 +110,4 @@ with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as o:
         if item.filename == 'docProps/core.xml':  # no author names or dates from the finished report
             data = re.sub(rb'<(dc:creator|cp:lastModifiedBy)>.*?</\1>', rb'<\1>W.H. Laboratories</\1>', data)
         o.writestr(item.filename, data)
-print(out, 'markers:', sorted(set(re.findall(r'\{\{([\w.]+)\}\}', xml))), 'signature pictures removed:', len(gone))
+print(out, 'markers:', sorted(set(re.findall(r'\{\{([\w.]+)\}\}', xml))), 'signature slots:', re.findall(r'rIdSig\w+', xml)[::2])

@@ -16,7 +16,7 @@ export const GOOGLE_PROFILES = {
   'spoof@whlabs.com': { email: 'spoof@whlabs.com', email_verified: true, hd: 'elsewhere.com', name: 'Spoof' },
 };
 
-export async function startApp({ sheetRead, claudeCall } = {}) {
+export async function startApp({ sheetRead, claudeCall, pdfConvert } = {}) {
   const config = loadConfig({
     NODE_ENV: 'test',
     SESSION_SECRET: 'test-secret-test-secret-test-secret-1234',
@@ -38,6 +38,7 @@ export async function startApp({ sheetRead, claudeCall } = {}) {
   };
   if (sheetRead) config.sheets.read = sheetRead; // a stand-in for the lab's spreadsheet
   if (claudeCall) config.claude.call = claudeCall; // a stand-in for the Claude API
+  if (pdfConvert) config.pdf.convert = pdfConvert; // a stand-in for LibreOffice
   const pool = createPool(config.db);
   await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(pool, undefined, () => {});

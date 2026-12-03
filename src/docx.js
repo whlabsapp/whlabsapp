@@ -29,11 +29,40 @@ export function zip(files) {
   return Buffer.concat([...parts, ...central, end]);
 }
 
+// Width and height of a PNG, read from its header.
+export function pngSize(png) {
+  if (!Buffer.isBuffer(png) || png.length < 33 || png.readUInt32BE(0) !== 0x89504e47 || png.readUInt32BE(4) !== 0x0d0a1a0a || png.toString('latin1', 12, 16) !== 'IHDR') return null;
+  const width = png.readUInt32BE(16); const height = png.readUInt32BE(20);
+  return width > 0 && height > 0 ? { width, height } : null;
+}
+
 // values: { name: text }. rows: [{ name: text }] for the repeating result row.
-export function fillDocx(template, values, rows = []) {
+// signatures: { tester: pngBuffer, signatory: pngBuffer }. A signature slot with no
+// signature is removed, so an unsigned draft shows an empty line.
+export function fillDocx(template, values, rows = [], signatures = {}) {
   const files = unzip(template);
+  const out = new Map([...files.keys()].filter((n) => !n.endsWith('/')).map((n) => [n, null]));
   let xml = files.get('word/document.xml')().toString('utf8');
   xml = xml.replace(/<w:tr\b(?:(?!<\/w:tr>)[\s\S])*?\{\{r\.[\s\S]*?<\/w:tr>/, (row) => rows.map((r) => row.replace(/\{\{r\.(\w+)\}\}/g, (m, k) => esc(r[k]))).join(''));
   xml = xml.replace(/\{\{(\w+)\}\}/g, (m, k) => esc(values[k]));
-  return zip([...files.keys()].filter((n) => !n.endsWith('/')).map((name) => ({ name, data: name === 'word/document.xml' ? Buffer.from(xml, 'utf8') : files.get(name)() })));
+
+  let rels = files.get('word/_rels/document.xml.rels')?.().toString('utf8');
+  xml = xml.replace(/<w:r>(?:(?!<\/w:r>)[\s\S])*?<w:drawing>(?:(?!<\/w:drawing>)[\s\S])*?r:embed="rIdSig(\w+)"[\s\S]*?<\/w:drawing><\/w:r>/g, (run, who) => {
+    const role = who.toLowerCase(); const png = signatures[role]; const size = png && pngSize(png);
+    if (!size || !rels) return '';
+    // fit the signature inside the box the lab's own signature picture had
+    const box = run.match(/<wp:extent cx="(\d+)" cy="(\d+)"/);
+    const scale = Math.min(Number(box[1]) / size.width, Number(box[2]) / size.height);
+    const cx = Math.round(size.width * scale); const cy = Math.round(size.height * scale);
+    out.set(`word/media/signature-${role}.png`, png);
+    rels = rels.replace('</Relationships>', `<Relationship Id="rIdSig${who}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/signature-${role}.png"/></Relationships>`);
+    // a floating picture is centred in the space the lab's picture took
+    const shifted = run.replace(/(<wp:positionH\b[^>]*><wp:posOffset>)(-?\d+)/, (m, head, x) => `${head}${Number(x) + Math.round((Number(box[1]) - cx) / 2)}`);
+    return shifted.replace(/(<(?:wp:extent|a:ext) )cx="\d+" cy="\d+"/g, `$1cx="${cx}" cy="${cy}"`);
+  });
+  out.set('word/document.xml', Buffer.from(xml, 'utf8'));
+  if (rels) out.set('word/_rels/document.xml.rels', Buffer.from(rels, 'utf8'));
+  let types = files.get('[Content_Types].xml')?.().toString('utf8');
+  if (types && !/Extension="png"/.test(types)) { types = types.replace(/(<Types[^>]*>)/, '$1<Default Extension="png" ContentType="image/png"/>'); out.set('[Content_Types].xml', Buffer.from(types, 'utf8')); }
+  return zip([...out].map(([name, data]) => ({ name, data: data || files.get(name)() })));
 }

@@ -285,3 +285,9 @@ main .wrap { display: block; padding-block: 20px 64px; }
 ul.plain { margin: 4px 0 0; padding-left: 20px; }
 .desc.small { font-size: 14px; color: var(--muted); }
 .grid label.f.wide { grid-column: 1 / -1; }
+
+/* signing */
+.sigwrap { max-width: 620px; }
+.sigpad { width: 100%; aspect-ratio: 3 / 1; display: block; background: #fff; border: 2px dashed var(--line); border-radius: 10px; touch-action: none; cursor: crosshair; }
+.sigsaved { max-width: 300px; max-height: 100px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
+label.check { display: inline-flex; align-items: center; gap: 8px; }

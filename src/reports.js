@@ -21,11 +21,13 @@ const TEST = [['equipment', 'Equipment used', 'wide'], ['standard', 'Standard'],
 export const REPORT_TEMPLATES = {
   'bend-aws-d1.1': {
     title: 'Guided bend test, AWS D1.1', short: 'Bend Test AWS D1.1', standard: 'AWS D1.1 2025', fields: [...HEADER, ...TEST],
+    signers: ['signatory'], signatoryLine: 'Eric Wynn, General Manager',
     types: ['Side Bend, Figure 6.9', 'Transverse Face Bend, Figure 6.8', 'Transverse Root Bend, Figure 6.8'],
     results: ['Acceptable, 6.10.3.3', 'Rejected, Incomplete Fusion', 'Rejected, Discontinuity >1/8"'],
   },
   'bend-aws-d14.1': {
     title: 'Guided bend test, AWS D14.1', short: 'Bend Test AWS D14.1', standard: 'AWS D14.1, 2005', fields: [...HEADER, ...TEST, ['testedBy', 'Tested by']],
+    signers: ['tester', 'signatory'], signatoryLine: 'Eric Wynn, General Manager',
     types: ['Side Bend'], results: ['Acceptable, 9.28'],
   },
 };
@@ -81,10 +83,18 @@ export function startReport(id, { job, form, reference, user }) {
 }
 
 const cache = new Map();
-export function buildReport(id, job, data) {
+// signatures: rows of report_signatures for the report's current revision.
+// The name under each signature is the signer's own; until the signatory signs,
+// the line shows the name the lab's form prints.
+export function buildReport(id, job, data, { signatures = [], revision = 0, final = false } = {}) {
   const t = REPORT_TEMPLATES[id];
   if (!cache.has(id)) cache.set(id, fs.readFileSync(path.join(DIR, `${id}.docx`)));
-  const values = { ...data.values, labNumber: job.lab_number, reportNumber: job.report_number, labLetter: job.letter || '' };
-  return { name: `${job.lab_number} ${t.short} DRAFT.docx`, buffer: fillDocx(cache.get(id), values, data.rows) };
+  const by = Object.fromEntries(signatures.map((s) => [s.role, s]));
+  const values = {
+    ...data.values, labNumber: job.lab_number, reportNumber: job.report_number, labLetter: job.letter || '',
+    signatoryLine: by.signatory?.name_line || t.signatoryLine, ...(by.tester ? { testedBy: by.tester.name_line } : {}),
+  };
+  const base = `${job.lab_number} ${t.short}${revision ? ` Rev${revision}` : ''}`;
+  return { name: final ? base : `${base} DRAFT.docx`, buffer: fillDocx(cache.get(id), values, data.rows, Object.fromEntries(signatures.map((s) => [s.role, s.image]))) };
 }
 export { LOCKED };

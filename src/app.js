@@ -89,7 +89,7 @@ export function createApp({ config, pool }) {
   app.use(fileRoutes({ config, pool, storage }));
   app.use(intakeRoutes({ config, pool, storage }));
   app.use(jobRoutes({ config, pool }));
-  app.use(reportRoutes({ pool }));
+  app.use(reportRoutes({ config, pool, storage }));
   app.use(referenceRoutes({ config, pool }));
   app.use(syncRoutes({ config, pool }));
 

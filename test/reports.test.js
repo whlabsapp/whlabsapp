@@ -65,7 +65,7 @@ test('a report starts from the job, the reference lists and the bends on the tra
   const seen = words(xml);
   for (const want of ['Konecranes NDT Company', lab, reportNo, 'Ramon Ramirez', '4G', 'AWS D14.1, 2005', 'Satec HVP Retrofit SN: 120HVP-1089', 'Jared Janik', 'Acceptable, 9.28', 'Tested by:', 'Eric Wynn, General Manager']) assert.ok(seen.includes(want), want);
   assert.ok(seen.includes('Rejected, &lt;open defect&gt; &amp; "tear"'));
-  assert.doesNotMatch(xml, /\{\{/);
+  assert.doesNotMatch(xml, /\{\{|rIdSig/); // nothing unfilled, and no signature on a draft
   assert.equal(xml.match(/Side Bend/g).length, 2);
   assert.doesNotMatch(xml, /<w:drawing>(?:(?!<\/w:drawing>)[\s\S])*image2/); // no signature picture
   assert.ok(![...unzip(dl.body).keys()].some((n) => /image[23]/.test(n)));
