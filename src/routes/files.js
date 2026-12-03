@@ -32,7 +32,7 @@ export function fileRoutes({ config, pool, storage }) {
   const router = express.Router();
 
   router.get('/api/jobs/:id/files', requireSettled, async (req, res) => {
-    if (!isId(req.params.id)) return res.status(404).json({ error: 'No such job.' });
+    if (!isId(req.params.id)) return res.status(404).json({ error: 'No such lab.' });
     const { rows } = await pool.query(
       `SELECT f.id, f.kind, f.name, f.content_type, f.size_bytes, f.created_at, u.display_name
        FROM job_files f JOIN users u ON u.id = f.uploaded_by
@@ -50,7 +50,7 @@ export function fileRoutes({ config, pool, storage }) {
   // The file is the request body; its name and kind are in the address.
   router.post('/api/jobs/:id/files', requireSettled, express.raw({ type: () => true, limit: MAX_BYTES }), async (req, res) => {
     if (!storage) return res.status(503).json({ error: 'File storage is not set up.' });
-    if (!isId(req.params.id)) return res.status(404).json({ error: 'No such job.' });
+    if (!isId(req.params.id)) return res.status(404).json({ error: 'No such lab.' });
     const kind = String(req.query.kind || '');
     if (!FILE_KINDS.some(([id]) => id === kind)) return res.status(400).json({ error: 'Pick what kind of file this is.' });
     const name = String(req.query.name || '').replace(/[\\/\u0000-\u001f"<>|:*?]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 150);
@@ -58,7 +58,7 @@ export function fileRoutes({ config, pool, storage }) {
     if (!name || !TYPES[ext]) return res.status(400).json({ error: 'That kind of file cannot be added. Use a PDF, photo, Word or Excel file.' });
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: 'The file was empty.' });
     const job = (await pool.query('SELECT id, lab_number FROM jobs WHERE id = $1', [req.params.id])).rows[0];
-    if (!job) return res.status(404).json({ error: 'No such job.' });
+    if (!job) return res.status(404).json({ error: 'No such lab.' });
 
     const key = `jobs/${job.id}/${crypto.randomUUID()}.${ext}`;
     await storage.put(key, req.body, TYPES[ext]);
@@ -105,9 +105,9 @@ export function fileRoutes({ config, pool, storage }) {
   // ---- the QR code on the printed traveler ----
 
   router.get('/api/jobs/:id/qr.svg', requireSettled, async (req, res) => {
-    if (!isId(req.params.id)) return res.status(404).json({ error: 'No such job.' });
+    if (!isId(req.params.id)) return res.status(404).json({ error: 'No such lab.' });
     const job = (await pool.query('SELECT lab_number FROM jobs WHERE id = $1', [req.params.id])).rows[0];
-    if (!job) return res.status(404).json({ error: 'No such job.' });
+    if (!job) return res.status(404).json({ error: 'No such lab.' });
     const base = config.publicUrl || `${req.protocol}://${req.get('host')}`;
     const svg = await QRCode.toString(`${base}/j/${encodeURIComponent(job.lab_number)}`, { type: 'svg', margin: 0, errorCorrectionLevel: 'M' });
     res.set({ 'Content-Type': 'image/svg+xml', 'Cache-Control': 'private, max-age=3600' }).send(svg);

@@ -38,7 +38,7 @@ export function reportRoutes({ config, pool, storage }) {
 
   router.get('/api/job-reports/:jobId', async (req, res) => {
     const job = await openJob(req.params.jobId);
-    if (!job) return res.status(404).json({ error: 'No such job.' });
+    if (!job) return res.status(404).json({ error: 'No such lab.' });
     const { rows } = await pool.query(
       `SELECT r.id, r.template, r.status, r.revision, r.updated_at, u.display_name, jsonb_array_length(r.data->'rows') AS n,
               (SELECT count(*) FROM jsonb_array_elements(r.data->'rows') x WHERE x->>'result' <> '')::int AS done
@@ -51,11 +51,11 @@ export function reportRoutes({ config, pool, storage }) {
 
   router.post('/api/job-reports/:jobId', async (req, res) => {
     const job = await openJob(req.params.jobId);
-    if (!job) return res.status(404).json({ error: 'No such job.' });
+    if (!job) return res.status(404).json({ error: 'No such lab.' });
     const template = String(req.body?.template || '');
     if (!REPORT_TEMPLATES[template]) return res.status(400).json({ error: 'Choose a report form.' });
-    if (job.job_type !== 'process') return res.status(400).json({ error: 'Welding jobs do not have a test report.' });
-    if (job.archived_at) return res.status(409).json({ error: 'This job is archived. Restore it to add a report.' });
+    if (job.job_type !== 'process') return res.status(400).json({ error: 'Welding labs do not have a test report.' });
+    if (job.archived_at) return res.status(409).json({ error: 'This lab is archived. Restore it to add a report.' });
     const reference = (await pool.query('SELECT kind, data FROM reference_items WHERE active ORDER BY id')).rows;
     const data = startReport(template, { job, form: job.form, reference, user: req.user });
     const row = (await pool.query('INSERT INTO reports (job_id, template, data, created_by, updated_by) VALUES ($1,$2,$3,$4,$4) RETURNING id', [job.id, template, JSON.stringify(data), req.user.id])).rows[0];
@@ -91,7 +91,7 @@ export function reportRoutes({ config, pool, storage }) {
     const report = await load(req.params.id);
     if (!report) return res.status(404).json({ error: 'No such report.' });
     const job = await openJob(report.job_id);
-    if (job.archived_at) return res.status(409).json({ error: 'This job is archived. Restore it to change the report.' });
+    if (job.archived_at) return res.status(409).json({ error: 'This lab is archived. Restore it to change the report.' });
     if (report.status !== 'draft') return res.status(409).json({ error: 'This report has been signed and can no longer be changed. A signatory can send it back or start a revision.' });
     const data = cleanReport(report.template, req.body);
     if (!data) return res.status(400).json({ error: 'That report could not be saved. Check the result rows.' });
@@ -130,7 +130,7 @@ export function reportRoutes({ config, pool, storage }) {
         const report = await load(req.params.id, db, 'FOR UPDATE');
         if (!report) throw fail(404, 'No such report.');
         const job = await openJob(report.job_id, db);
-        if (job.archived_at) throw fail(409, 'This job is archived. Restore it before signing.');
+        if (job.archived_at) throw fail(409, 'This lab is archived. Restore it before signing.');
         const t = REPORT_TEMPLATES[report.template];
         const before = await signaturesOf(report, db);
         const role = nextRole(report, before);

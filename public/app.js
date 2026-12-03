@@ -25,7 +25,7 @@ const ctx = { view, nav: (route) => { if (location.hash === `#${route}`) route_(
 const isAdmin = () => me.user.roles.includes('admin') && me.session.kind === 'full';
 const canManage = () => me.user.roles.includes('admin') || me.user.roles.includes('office');
 const TABS = [
-  { id: 'jobs', label: 'Jobs', show: () => true, render: () => renderBoard(ctx) },
+  { id: 'jobs', label: 'Labs', show: () => true, render: () => renderBoard(ctx) },
   { id: 'intake', label: 'Intake', show: () => canManage(), render: (id) => renderIntake(ctx, id) },
   { id: 'archive', label: 'Archive', show: () => true, render: () => renderArchive(ctx) },
   { id: 'reference', label: 'Reference', show: () => true, render: () => renderReference(ctx) },
@@ -175,7 +175,7 @@ async function renderPeople() {
     el('label', { class: 'f' }, identLabel, ident), el('label', { class: 'f' }, 'Department', dept)),
   el('div', { class: 'checks' }, adminOptions.roles.map((r, i) => el('label', {}, roleBoxes[i], r))),
   el('div', { class: 'checks' }, el('label', {}, withPin, 'Give a tablet PIN'), passwordWrap),
-  el('p', { class: 'hint' }, 'Roles: admin manages people and tablets; office creates and edits jobs; signatory releases final reports; tech enters results.'),
+  el('p', { class: 'hint' }, 'Roles: admin manages people and tablets; office creates and edits labs; signatory releases final reports; tech enters results.'),
   addOut, el('div', {}, el('button', { class: 'btn primary', type: 'submit' }, 'Add person')));
 
   const act = async (fn) => {

@@ -159,7 +159,7 @@ export async function readRequest(config, { documents, note, customers }) {
   const body = buildRequest({ model: config.claude.model, documents, note, today });
   const data = await (config.claude.call || callClaude)(config, body);
   const call = (data.content || []).find((b) => b.type === 'tool_use' && b.name === TOOL.name);
-  if (!call) throw new Error('The AI answered without recording any jobs. Try again, or enter the job by hand.');
+  if (!call) throw new Error('The AI answered without recording any labs. Try again, or enter the lab by hand.');
   const proposal = tidyProposal(call.input);
   for (const job of proposal.jobs) job.customer = matchCustomer(job.customer, customers || []);
   return { proposal, usage: costOf(data.model || config.claude.model, data.usage) };

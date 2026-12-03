@@ -51,8 +51,8 @@ export async function renderReport({ view, nav }, id) {
   add(view,
     el('div', { class: 'row' },
       el('button', { class: 'btn small', type: 'button', onclick: () => nav(`job/${d.job.id}`) }, `‹ ${d.job.labNumber}`), el('div', { class: 'grow' }),
-      lock || d.revision ? null : el('button', { class: 'btn small', type: 'button', onclick: async () => { if (!window.confirm('Remove this report from the job?')) return; try { await api('DELETE', `/api/reports/${id}`); nav(`job/${d.job.id}`); } catch (err) { out.append(msg(err.message)); } } }, 'Remove report')),
-    lock ? msg(d.status === 'draft' ? 'This job is archived, so the report can be opened but not changed.' : d.status === 'signed' ? 'This report is signed. It can no longer be changed; a signatory can start a revision.' : 'The tester has signed. The results are locked until a signatory approves the report or sends it back.', d.status === 'signed' ? 'ok' : 'warn') : null,
+      lock || d.revision ? null : el('button', { class: 'btn small', type: 'button', onclick: async () => { if (!window.confirm('Remove this report from the lab?')) return; try { await api('DELETE', `/api/reports/${id}`); nav(`job/${d.job.id}`); } catch (err) { out.append(msg(err.message)); } } }, 'Remove report')),
+    lock ? msg(d.status === 'draft' ? 'This lab is archived, so the report can be opened but not changed.' : d.status === 'signed' ? 'This report is signed. It can no longer be changed; a signatory can start a revision.' : 'The tester has signed. The results are locked until a signatory approves the report or sends it back.', d.status === 'signed' ? 'ok' : 'warn') : null,
     card(d.form.title,
       el('p', { class: 'desc' }, d.job.materialDescription),
       el('dl', { class: 'facts' }, [['Customer', d.job.customer], ['Lab number', d.job.labNumber], ['Report number', d.job.reportNumber], ['Lab Letter', d.job.letter]].filter(([, v]) => v).map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])),
@@ -105,7 +105,7 @@ function signingCard(d, { save, reload }) {
     el('th', {}, st.label), el('td', {}, st.nameLine ? `${st.nameLine}, ${when(st.at)}` : (s.next === st.role ? 'Waiting for signature' : 'Not yet')),
     el('td', {}, el('span', { class: `tag ${st.nameLine ? '' : 'warn'}` }, st.nameLine ? 'Signed' : 'Open'))))));
   const body = [steps];
-  if (s.file) body.push(el('div', {}, el('a', { class: 'btn primary', href: s.file.url, target: '_blank', rel: 'noopener' }, 'Open the signed report (PDF)'), el('span', { class: 'hint' }, `  ${s.file.name}, also under Files on the job.`)));
+  if (s.file) body.push(el('div', {}, el('a', { class: 'btn primary', href: s.file.url, target: '_blank', rel: 'noopener' }, 'Open the signed report (PDF)'), el('span', { class: 'hint' }, `  ${s.file.name}, also under Files on the lab.`)));
   if (s.canSign) {
     const pad = signaturePad();
     const title = el('input', { value: s.title || '', placeholder: 'For example: AWS CWI, or General Manager', maxlength: '60' });
@@ -130,7 +130,7 @@ function signingCard(d, { save, reload }) {
   }
   const more = el('div', { class: 'row' },
     s.canSendBack ? el('button', { class: 'btn', type: 'button', onclick: run(async () => { await api('POST', `/api/reports/${d.id}/send-back`); }) }, 'Send back for correction') : null,
-    s.canRevise ? el('button', { class: 'btn', type: 'button', onclick: run(async () => { if (!window.confirm('Start a revision? The signed PDF stays on the job, and the revision must be signed again.')) throw new Error('Nothing was changed.'); await api('POST', `/api/reports/${d.id}/revise`); }) }, 'Start a revision') : null);
+    s.canRevise ? el('button', { class: 'btn', type: 'button', onclick: run(async () => { if (!window.confirm('Start a revision? The signed PDF stays on the lab, and the revision must be signed again.')) throw new Error('Nothing was changed.'); await api('POST', `/api/reports/${d.id}/revise`); }) }, 'Start a revision') : null);
   body.push(more, out);
   return el('section', { class: 'card' }, el('h2', {}, d.revision ? `Signatures · Rev ${d.revision}` : 'Signatures'), el('div', { class: 'body' }, body));
 }

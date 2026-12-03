@@ -87,7 +87,7 @@ export async function renderBoard({ view, nav }) {
     const shown = pick ? scope.filter((j) => pick.test(j, bucket.get(j.id))) : scope;
 
     clear(tabs).append(
-      el('button', { type: 'button', role: 'tab', 'aria-selected': String(!d), onclick: () => { boardState.department = ''; draw(); } }, 'All jobs', el('span', { class: 'count' }, jobs.length)),
+      el('button', { type: 'button', role: 'tab', 'aria-selected': String(!d), onclick: () => { boardState.department = ''; draw(); } }, 'All labs', el('span', { class: 'count' }, jobs.length)),
       ...options.departments.map((x) => el('button', {
         type: 'button', role: 'tab', 'aria-selected': String(d === x), onclick: () => { boardState.department = x; draw(); },
       }, x, el('span', { class: 'count' }, jobs.filter((j) => openFor(j, x)).length))));
@@ -101,11 +101,11 @@ export async function renderBoard({ view, nav }) {
         }, el('b', {}, n), el('span', {}, u.label));
       }),
       el('button', { type: 'button', class: 'tile plain', 'aria-pressed': String(!boardState.urgency), onclick: () => { boardState.urgency = ''; urgency.value = ''; draw(); } },
-        el('b', {}, scope.length), el('span', {}, d ? `Open for ${d}` : 'Open jobs')));
+        el('b', {}, scope.length), el('span', {}, d ? `Open for ${d}` : 'Open labs')));
 
-    clear(listEl).append(...(shown.length ? shown.map((j) => jobRow(j, nav)) : [el('p', { class: 'empty' }, jobs.length ? 'No jobs match.' : 'No open jobs.')]));
+    clear(listEl).append(...(shown.length ? shown.map((j) => jobRow(j, nav)) : [el('p', { class: 'empty' }, jobs.length ? 'No labs match.' : 'No open labs.')]));
     const filtered = Boolean(q || boardState.customer || boardState.type || boardState.urgency);
-    countEl.textContent = `Showing ${shown.length} of ${d ? scope.length : jobs.length}${d ? ` for ${d}` : ' open jobs'}`;
+    countEl.textContent = `Showing ${shown.length} of ${d ? scope.length : jobs.length}${d ? ` for ${d}` : ' open labs'}`;
     if (filtered && !q && !boardState.customer && !boardState.type) countEl.textContent = `Showing ${shown.length} ${pick.label.toLowerCase()}${d ? ` for ${d}` : ''}`;
     clearBtn.hidden = !filtered;
   };
@@ -115,7 +115,7 @@ export async function renderBoard({ view, nav }) {
   if (boardState.customer && !names.includes(boardState.customer)) boardState.customer = '';
   const customer = el('select', { 'aria-label': 'Customer', onchange: (e) => { boardState.customer = e.target.value; draw(); } },
     el('option', { value: '' }, 'All customers'), names.map((n) => el('option', { value: n, selected: n === boardState.customer }, n)));
-  const type = el('select', { 'aria-label': 'Kind of job', onchange: (e) => { boardState.type = e.target.value; draw(); } },
+  const type = el('select', { 'aria-label': 'Kind of lab', onchange: (e) => { boardState.type = e.target.value; draw(); } },
     [['', 'All types'], ['process', 'Testing'], ['welding', 'Welding']].map(([v, l]) => el('option', { value: v, selected: v === boardState.type }, l)));
   const urgency = el('select', { 'aria-label': 'Urgency', onchange: (e) => { boardState.urgency = e.target.value; draw(); } },
     el('option', { value: '' }, 'All urgency'), URGENCY.map((u) => el('option', { value: u.id, selected: u.id === boardState.urgency }, u.label)));
@@ -124,13 +124,13 @@ export async function renderBoard({ view, nav }) {
   add(view,
     el('div', { class: 'board-head' },
       el('div', { class: 'board-title' },
-        el('div', {}, el('h1', {}, 'Jobs'), el('p', { class: 'hint' }, `Updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`)),
+        el('div', {}, el('h1', {}, 'Labs'), el('p', { class: 'hint' }, `Updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`)),
         el('div', { class: 'row' },
           el('button', { class: 'btn small', type: 'button', onclick: () => nav('jobs') }, 'Refresh'),
-          options.canManage ? el('button', { class: 'btn primary', type: 'button', onclick: () => nav('new') }, 'New job') : null)),
+          options.canManage ? el('button', { class: 'btn primary', type: 'button', onclick: () => nav('new') }, 'New lab') : null)),
       tabs, tiles,
       el('div', { class: 'filters' }, el('div', { class: 'grow' }, search), customer, type, urgency, clearBtn)),
-    options.numbering.live ? null : msg('Practice mode: new jobs get TEST numbers. An admin switches to real numbers under Settings when the lab is ready to move over.', 'warn'),
+    options.numbering.live ? null : msg('Practice mode: new labs get TEST numbers. An admin switches to real numbers under Settings when the lab is ready to move over.', 'warn'),
     el('div', { class: 'row' }, countEl, el('label', { class: 'inline' }, showDone, 'Include finished work in a department view')),
     listEl);
   draw();
@@ -150,8 +150,8 @@ export async function renderArchive({ view, nav }) {
   let timer = null;
   const load = async (q) => {
     const r = await api('GET', `/api/jobs?archived=1&q=${encodeURIComponent(q)}`);
-    clear(listEl).append(...(r.jobs.length ? r.jobs.map((j) => jobRow(j, nav)) : [el('p', { class: 'empty' }, 'No archived jobs match.')]));
-    note.textContent = r.more ? 'Showing the 200 most recently archived. Search to narrow it down.' : `${r.jobs.length} archived job${r.jobs.length === 1 ? '' : 's'}`;
+    clear(listEl).append(...(r.jobs.length ? r.jobs.map((j) => jobRow(j, nav)) : [el('p', { class: 'empty' }, 'No archived labs match.')]));
+    note.textContent = r.more ? 'Showing the 200 most recently archived. Search to narrow it down.' : `${r.jobs.length} archived lab${r.jobs.length === 1 ? '' : 's'}`;
   };
   const search = el('input', { type: 'search', placeholder: 'Search the archive', oninput: (e) => { clearTimeout(timer); timer = setTimeout(() => load(e.target.value).catch(() => {}), 300); } });
   add(view, search, note, listEl);
@@ -173,13 +173,13 @@ export async function renderJob({ view, nav }, id) {
 
   add(view, 
     el('div', { class: 'row' },
-      el('button', { class: 'btn small', type: 'button', onclick: () => nav(archived ? 'archive' : 'jobs') }, archived ? '‹ Archive' : '‹ Jobs'),
+      el('button', { class: 'btn small', type: 'button', onclick: () => nav(archived ? 'archive' : 'jobs') }, archived ? '‹ Archive' : '‹ Labs'),
       el('div', { class: 'grow' }),
       el('button', { class: 'btn small', type: 'button', onclick: () => nav(`print/${id}`) }, 'Print traveler'),
       d.canManage ? el('button', { class: 'btn small', type: 'button', onclick: () => nav(`edit/${id}`) }, 'Edit details') : null,
       d.canManage ? el('button', { class: 'btn small', type: 'button', onclick: () => reload(() => api('POST', `/api/jobs/${id}/${archived ? 'restore' : 'archive'}`)) }, archived ? 'Restore' : 'Archive') : null),
     notice,
-    d.readOnly ? msg('This job is mirrored from the spreadsheet and is view-only here until cutover. Change it in the spreadsheet; notes and files can be added here.', 'warn') : null,
+    d.readOnly ? msg('This lab is mirrored from the spreadsheet and is view-only here until cutover. Change it in the spreadsheet; notes and files can be added here.', 'warn') : null,
     archived ? msg(d.readOnly ? `Archived ${when(job.archivedAt)}.` : `Archived ${when(job.archivedAt)}. Restore it to make changes.`, 'warn') : null);
 
   const info = [
@@ -209,7 +209,7 @@ export async function renderJob({ view, nav }, id) {
           type: 'button', class: statusClass(s), 'aria-pressed': String(x.status === s),
           onclick: () => (x.status === s ? null : reload(() => api('POST', `/api/jobs/${id}/departments/${encodeURIComponent(x.department)}`, { status: s }))),
         }, s)))
-        : deptChip(x.department, x.status))) : el('div', { class: 'body' }, el('p', { class: 'hint' }, 'No departments on this job.'))));
+        : deptChip(x.department, x.status))) : el('div', { class: 'body' }, el('p', { class: 'hint' }, 'No departments on this lab.'))));
 
   // tests requested
   const summary = testSummary(d.form);
@@ -253,7 +253,7 @@ export async function renderJob({ view, nav }, id) {
   const describe = (a) => {
     const x = a.detail || {};
     switch (a.action) {
-      case 'job.created': return 'Created the job';
+      case 'job.created': return 'Created the lab';
       case 'job.department_status': return `${x.department}: ${x.from || 'new'} → ${x.to}`;
       case 'job.tests_changed': return ['added', 'changed', 'removed'].filter((k) => x[k] && x[k].length).map((k) => `${k[0].toUpperCase()}${k.slice(1)}: ${x[k].join(', ')}`).join('. ') || 'Changed the tests';
       case 'job.operation_done': return `Completed operation ${x.seq}`;
@@ -262,8 +262,8 @@ export async function renderJob({ view, nav }, id) {
       case 'job.file_added': return `Added file ${x.name}`;
       case 'job.file_removed': return `Removed file ${x.name}`;
       case 'job.updated': return `Edited ${Object.keys(x).map((k) => k.replace(/_/g, ' ')).join(', ')}`;
-      case 'job.archived': return 'Archived the job';
-      case 'job.restored': return 'Restored the job';
+      case 'job.archived': return 'Archived the lab';
+      case 'job.restored': return 'Restored the lab';
       default: return a.action;
     }
   };
@@ -407,7 +407,7 @@ function detailFields(job = {}) {
 // arg is empty for a blank form, or "<intake id>-<proposal number>" to start from a read request.
 export async function renderNewJob({ view, nav }, arg) {
   await loadOptions(true);
-  if (!options.canManage) { add(view, msg('Only office staff can create jobs.')); return; }
+  if (!options.canManage) { add(view, msg('Only office staff can create labs.')); return; }
   let from = null; // { intake, n, p } when pre-filled from a read request
   const m = String(arg || '').match(/^(\d+)-(\d+)$/);
   if (m) {
@@ -447,7 +447,7 @@ export async function renderNewJob({ view, nav }, arg) {
   matCard.hidden = true;
   const copies = el('input', { type: 'number', min: '1', max: '20', value: String(p.coupons || 1), inputmode: 'numeric' });
   const out = el('div');
-  const save = el('button', { class: 'btn primary', type: 'submit' }, 'Create job');
+  const save = el('button', { class: 'btn primary', type: 'submit' }, 'Create lab');
 
   add(view, el('form', {
     class: 'stack', onsubmit: async (e) => {
@@ -463,27 +463,27 @@ export async function renderNewJob({ view, nav }, arg) {
         if (from && from.intake.result.jobs.length > 1) { nav(`intake/${from.intake.id}`); return; } // on to the request's next job
         if (r.jobs.length === 1) { nav(`job/${r.id}`); return; }
         clear(view);
-        add(view, card(`${r.jobs.length} jobs created`,
+        add(view, card(`${r.jobs.length} labs created`,
           el('p', { class: 'hint' }, 'Each coupon has its own lab number, report number and Lab Letter. Open each one to adjust its description or print its traveler.'),
           r.jobs.map((j) => el('button', { class: 'btn', type: 'button', onclick: () => nav(`job/${j.id}`) }, `${j.labNumber} · Report ${j.reportNumber}`)),
-          el('div', {}, el('button', { class: 'btn primary', type: 'button', onclick: () => nav('jobs') }, 'Back to jobs'))));
+          el('div', {}, el('button', { class: 'btn primary', type: 'button', onclick: () => nav('jobs') }, 'Back to labs'))));
       } catch (err) { out.append(msg(err.message)); save.disabled = false; }
     },
   },
-  el('div', { class: 'row' }, el('button', { class: 'btn small', type: 'button', onclick: () => nav(from ? `intake/${from.intake.id}` : 'jobs') }, from ? '‹ Back to the request' : '‹ Jobs')),
+  el('div', { class: 'row' }, el('button', { class: 'btn small', type: 'button', onclick: () => nav(from ? `intake/${from.intake.id}` : 'jobs') }, from ? '‹ Back to the request' : '‹ Labs')),
   from ? card('Read from the request: check everything before creating',
     el('p', { class: 'hint' }, 'The fields below were filled in from the customer\'s documents. Open them side by side and correct anything that is wrong or missing.'),
     el('div', { class: 'row' }, from.intake.files.map((f) => el('a', { class: 'btn small', href: `/api/intakes/${from.intake.id}/files/${f.id}`, target: '_blank', rel: 'noopener' }, f.name))),
     p.check && p.check.length ? el('div', {}, el('b', {}, 'Please verify:'), el('ul', { class: 'plain' }, p.check.map((c) => el('li', {}, c)))) : null) : null,
-  card('New job',
-    options.numbering.live ? null : msg('Practice mode: this job will get a TEST number.', 'warn'),
-    el('div', { class: 'grid' }, el('label', { class: 'f' }, 'Kind of job', type), el('label', { class: 'f' }, 'Customer', customer, customers)),
+  card('New lab',
+    options.numbering.live ? null : msg('Practice mode: this lab will get a TEST number.', 'warn'),
+    el('div', { class: 'grid' }, el('label', { class: 'f' }, 'Kind of lab', type), el('label', { class: 'f' }, 'Customer', customer, customers)),
     fields.nodes),
   testsCard,
   opCard, matCard,
-  card('How many coupons?', el('p', { class: 'hint' }, 'When one request covers several coupons (for example one per welder), enter how many. Each gets its own job with the details above.'),
-    el('div', { class: 'grid' }, el('label', { class: 'f' }, 'Jobs to create', copies))),
-  card('Departments', el('p', { class: 'hint' }, 'Welding jobs go to Welding, and testing jobs to every department with a test ticked. Tick any others that need to see this job.'),
+  card('How many coupons?', el('p', { class: 'hint' }, 'When one request covers several coupons (for example one per welder), enter how many. Each gets its own lab with the details above.'),
+    el('div', { class: 'grid' }, el('label', { class: 'f' }, 'Labs to create', copies))),
+  card('Departments', el('p', { class: 'hint' }, 'Welding labs go to Welding, and testing labs to every department with a test ticked. Tick any others that need to see this lab.'),
     el('div', { class: 'checks' }, options.departments.map((d, i) => el('label', {}, deptBoxes[i], d)))),
   out, el('div', { class: 'row' }, save, el('button', { class: 'btn', type: 'button', onclick: () => nav(from ? `intake/${from.intake.id}` : back) }, 'Cancel'))));
   sync();
@@ -492,7 +492,7 @@ export async function renderNewJob({ view, nav }, arg) {
 export async function renderEditJob({ view, nav }, id) {
   await loadOptions();
   const { job, canManage } = await api('GET', `/api/jobs/${id}`);
-  if (!canManage) { add(view, msg('Only office staff can edit job details.')); return; }
+  if (!canManage) { add(view, msg('Only office staff can edit lab details.')); return; }
   const fields = detailFields(job);
   const extra = { letter: el('input', { value: job.letter, maxlength: '10' }), reviewed: el('input', { value: job.reviewed }), outsideServices: el('input', { value: job.outsideServices }), billed: el('input', { value: job.billed }) };
   const full = await api('GET', `/api/jobs/${id}`);
@@ -526,7 +526,7 @@ export async function renderSettings({ view }) {
   add(view, card('Lab and report numbers',
     state.live
       ? msg(`Real numbering is on. The next report number is ${state.nextReportNumber}. Lab numbers restart at 01 each day.`, 'ok')
-      : msg('Practice mode. Jobs created now get TEST lab numbers and T report numbers, so nothing collides with the spreadsheet.', 'warn'),
+      : msg('Practice mode. Labs created now get TEST lab numbers and T report numbers, so nothing collides with the spreadsheet.', 'warn'),
     el('form', {
       class: 'stack', onsubmit: async (e) => {
         e.preventDefault(); clear(out);
@@ -539,7 +539,7 @@ export async function renderSettings({ view }) {
     },
     el('p', { class: 'hint' }, state.live
       ? 'Use this only if report numbers were also issued somewhere else and the app needs to skip past them.'
-      : 'Do this on the day the lab stops creating jobs in the spreadsheet. Enter the report number the next real job should get: one more than the last one issued there.'),
+      : 'Do this on the day the lab stops creating labs in the spreadsheet. Enter the report number the next real lab should get: one more than the last one issued there.'),
     el('label', { class: 'f' }, 'Next report number', next), out, el('div', {}, btn))));
 }
 
@@ -692,7 +692,7 @@ export async function renderPrint({ view, nav }, id) {
   const d = await api('GET', `/api/jobs/${id}`);
   const { job } = d;
   const bar = el('div', { class: 'row noprint' },
-    el('button', { class: 'btn small', type: 'button', onclick: () => nav(`job/${id}`) }, '‹ Back to job'),
+    el('button', { class: 'btn small', type: 'button', onclick: () => nav(`job/${id}`) }, '‹ Back to lab'),
     el('div', { class: 'grow' }),
     el('button', { class: 'btn primary', type: 'button', onclick: () => window.print() }, 'Print'));
   let sheets;

@@ -87,7 +87,7 @@ test('intake: the office uploads a request, it is read, and jobs created from it
   assert.equal(r.status, 'failed');
   assert.match(r.error, /529/);
   answer = [{ type: 'text', text: 'I could not use the tool.' }];
-  assert.match((await office.post(`/api/intakes/${id}/read`)).json.error, /without recording any jobs/);
+  assert.match((await office.post(`/api/intakes/${id}/read`)).json.error, /without recording any labs/);
 
   sent.length = 0;
   answer = [{ type: 'text', text: 'Recording.' }, { type: 'tool_use', name: 'record_request', input: PROPOSAL }];

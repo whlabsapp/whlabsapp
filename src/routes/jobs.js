@@ -103,7 +103,7 @@ export function jobRoutes({ pool }) {
   };
   router.use('/api/jobs/:id', async (req, res, next) => {
     if (req.method === 'GET' || /^\/(notes|files)(\/|$)/.test(req.path)) return next();
-    if (await mirrored(req.params.id)) return res.status(409).json({ error: 'This job is still managed in the spreadsheet. Change it there; the app picks it up within a few minutes.' });
+    if (await mirrored(req.params.id)) return res.status(409).json({ error: 'This lab is still managed in the spreadsheet. Change it there; the app picks it up within a few minutes.' });
     next();
   });
 
@@ -167,7 +167,7 @@ export function jobRoutes({ pool }) {
 
     // One request often covers several coupons; each gets its own job, numbers and letter.
     const copies = b.copies === undefined ? 1 : Number(b.copies);
-    if (!Number.isInteger(copies) || copies < 1 || copies > 20) return res.status(400).json({ error: 'Create between 1 and 20 jobs at a time.' });
+    if (!Number.isInteger(copies) || copies < 1 || copies > 20) return res.status(400).json({ error: 'Create between 1 and 20 labs at a time.' });
 
     const created = await withTransaction(pool, async (db) => {
      const made = [];
@@ -212,9 +212,9 @@ export function jobRoutes({ pool }) {
   });
 
   router.get('/api/jobs/:id', async (req, res) => {
-    if (!isId(req.params.id)) return res.status(404).json({ error: 'No such job.' });
+    if (!isId(req.params.id)) return res.status(404).json({ error: 'No such lab.' });
     const row = (await pool.query(`${JOB_SELECT} WHERE j.id = $1`, [req.params.id])).rows[0];
-    if (!row) return res.status(404).json({ error: 'No such job.' });
+    if (!row) return res.status(404).json({ error: 'No such lab.' });
     const readOnly = row.source === 'sheet' && (await syncSettings(pool)).enabled;
     const [operations, notes, departments, activity] = await Promise.all([
       pool.query(`SELECT o.*, u.display_name AS completed_by_name FROM job_operations o
@@ -244,10 +244,10 @@ export function jobRoutes({ pool }) {
   });
 
   router.patch('/api/jobs/:id', requireManage, async (req, res) => {
-    if (!isId(req.params.id)) return res.status(404).json({ error: 'No such job.' });
+    if (!isId(req.params.id)) return res.status(404).json({ error: 'No such lab.' });
     const b = req.body || {};
     const current = (await pool.query("SELECT *, to_char(due_on, 'YYYY-MM-DD') AS due_on FROM jobs WHERE id = $1", [req.params.id])).rows[0];
-    if (!current) return res.status(404).json({ error: 'No such job.' });
+    if (!current) return res.status(404).json({ error: 'No such lab.' });
     const sets = [];
     const params = [req.params.id];
     const changed = {};
@@ -283,7 +283,7 @@ export function jobRoutes({ pool }) {
     if (sets.length === 0) return res.json({ ok: true });
 
     const row = (await pool.query(`UPDATE jobs SET ${sets.join(', ')}, updated_at = now() WHERE id = $1 RETURNING id`, params)).rows[0];
-    if (!row) return res.status(404).json({ error: 'No such job.' });
+    if (!row) return res.status(404).json({ error: 'No such lab.' });
     await audit(pool, req, 'job.updated', { entity: 'job', entityId: row.id, detail: changed });
     res.json({ ok: true });
   });
@@ -291,16 +291,16 @@ export function jobRoutes({ pool }) {
   router.post('/api/jobs/:id/departments/:department', async (req, res) => {
     const { id, department } = req.params;
     const status = String(req.body?.status || '');
-    if (!isId(id) || !JOB_DEPARTMENTS.includes(department)) return res.status(404).json({ error: 'No such job or department.' });
+    if (!isId(id) || !JOB_DEPARTMENTS.includes(department)) return res.status(404).json({ error: 'No such lab or department.' });
     if (!DEPARTMENT_STATUSES.includes(status)) return res.status(400).json({ error: 'Pick a status from the list.' });
     if (!canSetDepartment(req.user, department)) return res.status(403).json({ error: `Only ${department} staff or the office can change this.` });
     const result = await withTransaction(pool, async (db) => {
       const job = (await db.query('SELECT id, archived_at FROM jobs WHERE id = $1 FOR UPDATE', [id])).rows[0];
-      if (!job) return { status: 404, error: 'No such job.' };
-      if (job.archived_at) return { status: 400, error: 'This job is archived. Restore it first.' };
+      if (!job) return { status: 404, error: 'No such lab.' };
+      if (job.archived_at) return { status: 400, error: 'This lab is archived. Restore it first.' };
       const before = (await db.query('SELECT status FROM job_departments WHERE job_id = $1 AND department = $2', [id, department])).rows[0];
       // Only the office can bring a new department onto a job.
-      if (!before && !canManage(req.user)) return { status: 403, error: `${department} is not on this job. Ask the office to add it.` };
+      if (!before && !canManage(req.user)) return { status: 403, error: `${department} is not on this lab. Ask the office to add it.` };
       if (before?.status === status) return { ok: true };
       await db.query(
         `INSERT INTO job_departments (job_id, department, status, updated_by) VALUES ($1, $2, $3, $4)
@@ -324,17 +324,17 @@ export function jobRoutes({ pool }) {
        FROM jobs j WHERE o.id = $2 AND o.job_id = $1 AND j.id = o.job_id AND j.archived_at IS NULL RETURNING o.seq`,
       [id, opId, done, req.user.id],
     )).rows[0];
-    if (!row) return res.status(404).json({ error: 'No such step, or the job is archived.' });
+    if (!row) return res.status(404).json({ error: 'No such step, or the lab is archived.' });
     await audit(pool, req, done ? 'job.operation_done' : 'job.operation_undone', { entity: 'job', entityId: id, detail: { seq: row.seq } });
     res.json({ ok: true });
   });
 
   router.post('/api/jobs/:id/notes', async (req, res) => {
-    if (!isId(req.params.id)) return res.status(404).json({ error: 'No such job.' });
+    if (!isId(req.params.id)) return res.status(404).json({ error: 'No such lab.' });
     const body = text(req.body?.body, 2000);
     if (!body) return res.status(400).json({ error: 'Type a note first.' });
     const job = (await pool.query('SELECT id FROM jobs WHERE id = $1', [req.params.id])).rows[0];
-    if (!job) return res.status(404).json({ error: 'No such job.' });
+    if (!job) return res.status(404).json({ error: 'No such lab.' });
     await pool.query('INSERT INTO job_notes (job_id, user_id, device_id, body) VALUES ($1, $2, $3, $4)', [job.id, req.user.id, req.device?.id ?? null, body]);
     await audit(pool, req, 'job.note_added', { entity: 'job', entityId: job.id });
     res.status(201).json({ ok: true });
@@ -342,12 +342,12 @@ export function jobRoutes({ pool }) {
 
   // Changing what is asked for. A department that gains work goes back on its list.
   router.put('/api/jobs/:id/form', requireManage, async (req, res) => {
-    if (!isId(req.params.id)) return res.status(404).json({ error: 'No such job.' });
+    if (!isId(req.params.id)) return res.status(404).json({ error: 'No such lab.' });
     const form = cleanForm(req.body?.form);
     if (form === null) return res.status(400).json({ error: 'One of the tests is not on the traveler.' });
     const result = await withTransaction(pool, async (db) => {
       const job = (await db.query('SELECT id, form FROM jobs WHERE id = $1 AND archived_at IS NULL FOR UPDATE', [req.params.id])).rows[0];
-      if (!job) return { status: 404, error: 'No such open job.' };
+      if (!job) return { status: 404, error: 'No such open lab.' };
       const before = job.form || {};
       const added = Object.keys(form).filter((k) => before[k] === undefined);
       const changed = Object.keys(form).filter((k) => before[k] !== undefined && before[k] !== form[k]);
@@ -375,13 +375,13 @@ export function jobRoutes({ pool }) {
 
   for (const [path, archive] of [['archive', true], ['restore', false]]) {
     router.post(`/api/jobs/:id/${path}`, requireManage, async (req, res) => {
-      if (!isId(req.params.id)) return res.status(404).json({ error: 'No such job.' });
+      if (!isId(req.params.id)) return res.status(404).json({ error: 'No such lab.' });
       const row = (await pool.query(
         `UPDATE jobs SET archived_at = ${archive ? 'now()' : 'NULL'}, archived_by = ${archive ? '$2' : 'NULL'}, updated_at = now()
          WHERE id = $1 AND archived_at IS ${archive ? 'NULL' : 'NOT NULL'} RETURNING id`,
         archive ? [req.params.id, req.user.id] : [req.params.id],
       )).rows[0];
-      if (!row) return res.status(400).json({ error: archive ? 'That job is already archived.' : 'That job is not archived.' });
+      if (!row) return res.status(400).json({ error: archive ? 'That lab is already archived.' : 'That lab is not archived.' });
       await audit(pool, req, archive ? 'job.archived' : 'job.restored', { entity: 'job', entityId: row.id });
       res.json({ ok: true });
     });

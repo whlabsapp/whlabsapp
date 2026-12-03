@@ -4,14 +4,14 @@ import { loadOptions, testSummary } from './jobs.js';
 
 const msg = (text, kind = 'bad') => el('p', { class: `msg ${kind}`, role: 'alert' }, text);
 const card = (title, ...body) => el('section', { class: 'card' }, el('h2', {}, title), el('div', { class: 'body' }, body));
-const STATUS = { new: ['Not read yet', 'warn'], read: ['Ready to review', 'warn'], failed: ['Could not be read', 'off'], used: ['Jobs created', ''] };
+const STATUS = { new: ['Not read yet', 'warn'], read: ['Ready to review', 'warn'], failed: ['Could not be read', 'off'], used: ['Labs created', ''] };
 const money = (d) => (d === null || d === undefined ? '' : d < 0.01 ? 'under 1 cent' : `about $${d.toFixed(2)}`);
 
 export async function renderIntake({ view, nav }, id) {
   await loadOptions();
   if (id) return renderOne({ view, nav }, id);
   const d = await api('GET', '/api/intakes');
-  if (!d.ready) add(view, msg('Reading requests is not switched on yet: the Claude API key has not reached the app. Jobs can still be entered by hand.', 'warn'));
+  if (!d.ready) add(view, msg('Reading requests is not switched on yet: the Claude API key has not reached the app. Labs can still be entered by hand.', 'warn'));
 
   const pick = el('input', { type: 'file', accept: d.accept, multiple: true });
   const note = el('textarea', { rows: '5', placeholder: 'Paste the customer\'s email here, or type what they asked for at the counter.' });
@@ -39,7 +39,7 @@ export async function renderIntake({ view, nav }, id) {
     },
   },
   card('New request',
-    el('p', { class: 'hint' }, 'Add everything the customer sent: the PO, their form, photos of handwritten notes, a saved email. The app reads it and fills in the job for you to check. Nothing is created until you say so.'),
+    el('p', { class: 'hint' }, 'Add everything the customer sent: the PO, their form, photos of handwritten notes, a saved email. The app reads it and fills in the lab for you to check. Nothing is created until you say so.'),
     el('label', { class: 'f' }, 'Files or photos', pick),
     el('label', { class: 'f' }, 'Email text or your own notes (optional)', note),
     out, el('div', {}, go))));
@@ -49,7 +49,7 @@ export async function renderIntake({ view, nav }, id) {
       const [label, tone] = STATUS[i.status] || [i.status, ''];
       return el('tr', {},
         el('td', {}, el('b', {}, i.summary || i.files || 'Pasted text'), el('div', { class: 'hint' }, [i.files, `${i.by}, ${when(i.at)}`].filter(Boolean).join(' · '))),
-        el('td', {}, el('span', { class: `tag ${tone}` }, i.status === 'used' ? `${i.created} job${i.created === 1 ? '' : 's'} created` : label)),
+        el('td', {}, el('span', { class: `tag ${tone}` }, i.status === 'used' ? `${i.created} lab${i.created === 1 ? '' : 's'} created` : label)),
         el('td', {}, el('button', { class: 'btn small', type: 'button', onclick: () => nav(`intake/${i.id}`) }, 'Open')));
     })))) : el('div', { class: 'body' }, el('p', { class: 'hint' }, 'No requests yet.'))));
 }
@@ -76,7 +76,7 @@ async function renderOne({ view, nav }, id) {
   const r = d.result;
   add(view, card('What is being asked', el('p', { class: 'desc' }, r.summary || 'No summary.'),
     r.questions.length ? el('div', {}, el('b', {}, 'To ask the customer before starting:'), el('ul', { class: 'plain' }, r.questions.map((q) => el('li', {}, q)))) : null));
-  if (!r.jobs.length) add(view, msg('No jobs could be made out from this request. Enter the job by hand; the files above can be attached to it afterwards.', 'warn'));
+  if (!r.jobs.length) add(view, msg('No labs could be made out from this request. Enter the lab by hand; the files above can be attached to it afterwards.', 'warn'));
 
   r.jobs.forEach((j, n) => {
     const made = d.created[n] || [];
@@ -85,16 +85,16 @@ async function renderOne({ view, nav }, id) {
     const facts = [['Customer', j.customer], ['Contact', [j.customerRep, j.customerPhone, j.customerEmail].filter(Boolean).join(' · ')], ['PO', j.poNumber], ['Tag / job no.', j.tagNumber],
       ['Due', j.dueOn], ['Special', flags.join(', ')], ['Coupons', j.coupons > 1 ? `${j.coupons} identical` : ''], ['Remarks', j.remarks]].filter(([, v]) => v);
     add(view, el('section', { class: 'card' },
-      el('h2', {}, `Job ${n + 1} of ${r.jobs.length}: ${j.jobType === 'welding' ? 'welding' : 'testing'}`),
+      el('h2', {}, `Lab ${n + 1} of ${r.jobs.length}: ${j.jobType === 'welding' ? 'welding' : 'testing'}`),
       el('div', { class: 'body' },
         el('p', { class: 'desc' }, j.materialDescription || '(no description found)'),
         el('dl', { class: 'facts' }, facts.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])),
         tests.length ? el('table', {}, el('tbody', {}, tests.map(([what, dept, text]) => el('tr', {}, el('th', {}, what), el('td', {}, text), el('td', {}, dept)))))
           : el('p', { class: 'hint' }, 'No tests could be matched to the traveler.'),
         j.check.length ? el('div', { class: 'msg warn' }, el('b', {}, 'Please verify: '), el('ul', { class: 'plain' }, j.check.map((c) => el('li', {}, c)))) : null,
-        made.length ? msg(`Created: ${made.length} job${made.length === 1 ? '' : 's'}.`, 'ok') : null,
+        made.length ? msg(`Created: ${made.length} lab${made.length === 1 ? '' : 's'}.`, 'ok') : null,
         el('div', { class: 'row' },
           el('button', { class: `btn ${made.length ? '' : 'primary'}`, type: 'button', onclick: () => nav(`new/${id}-${n}`) }, made.length ? 'Create another from this' : 'Review and create'),
-          made.map((jobId) => el('button', { class: 'btn small', type: 'button', onclick: () => nav(`job/${jobId}`) }, 'Open job'))))));
+          made.map((jobId) => el('button', { class: 'btn small', type: 'button', onclick: () => nav(`job/${jobId}`) }, 'Open lab'))))));
   });
 }
