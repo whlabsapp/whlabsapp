@@ -1,5 +1,6 @@
 // Jobs board, department queues, the on-screen traveler, new job form, archive.
 import { add, api, clear, el, upload, when } from './common.js';
+import { drawReports } from './reports.js';
 
 let options = null; // departments, statuses, catalog, customers, canManage, myDepartment, numbering
 const msg = (text, kind = 'bad') => el('p', { class: `msg ${kind}`, role: 'alert' }, text);
@@ -234,6 +235,9 @@ export async function renderJob({ view, nav }, id) {
   }
 
   // files
+  const reportsCard = el('section', { class: 'card' }, el('h2', {}, 'Reports'));
+  view.append(reportsCard);
+  drawReports(reportsCard, id, nav).catch((err) => reportsCard.append(el('div', { class: 'body' }, msg(err.message))));
   const filesCard = el('section', { class: 'card' }, el('h2', {}, 'Files'));
   view.append(filesCard);
   drawFiles(filesCard, id, archived).catch((err) => filesCard.append(el('div', { class: 'body' }, msg(err.message))));

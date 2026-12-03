@@ -1,0 +1,7 @@
+{
+  "fields": ["company", "dateReceived", "attention", "dateReported", "contact", "labNumber", "identification", "reportNumber",
+             "procedure", "poNumber", "process", "filler", "welder", "position", "stamp", "labLetter", "couponDescription", "couponCondition",
+             "r.type", "r.result", "r.type", "r.result", "r.type", "r.result", "r.type", "r.result"],
+  "texts": { "Satec HVP Retrofit SN: 120HVP-1089": "equipment", "AWS D1.1 2025": "standard", "Mechanical 112 Rev. 0": "workInstruction", "11-24-2026": "dateTested" },
+  "unsignAfter": "Date Tested:"
+}

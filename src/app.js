@@ -6,6 +6,7 @@ import { authRoutes } from './routes/auth.js';
 import { fileRoutes, resumeScan } from './routes/files.js';
 import { intakeRoutes } from './routes/intake.js';
 import { jobRoutes } from './routes/jobs.js';
+import { reportRoutes } from './routes/reports.js';
 import { referenceRoutes } from './routes/reference.js';
 import { syncRoutes } from './routes/sync.js';
 import { createStorage } from './storage.js';
@@ -88,6 +89,7 @@ export function createApp({ config, pool }) {
   app.use(fileRoutes({ config, pool, storage }));
   app.use(intakeRoutes({ config, pool, storage }));
   app.use(jobRoutes({ config, pool }));
+  app.use(reportRoutes({ pool }));
   app.use(referenceRoutes({ config, pool }));
   app.use(syncRoutes({ config, pool }));
 

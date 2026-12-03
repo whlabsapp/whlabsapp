@@ -1,6 +1,7 @@
 import { api, clear, el, when } from './common.js';
 import { renderIntake } from './intake.js';
 import { renderReference } from './reference.js';
+import { renderReport } from './reports.js';
 import { renderSync } from './sync.js';
 import { renderArchive, renderBoard, renderEditJob, renderEditTests, renderJob, renderNewJob, renderPrint, renderSettings } from './jobs.js';
 
@@ -45,6 +46,7 @@ const PAGES = {
   new: { tab: 'jobs', render: (arg) => renderNewJob(ctx, arg) },
   tests: { tab: 'jobs', render: (id) => renderEditTests(ctx, id) },
   print: { tab: 'jobs', render: (id) => renderPrint(ctx, id) },
+  report: { tab: 'jobs', render: (id) => renderReport(ctx, id) },
   account: { tab: null, render: renderHome },
 };
 const subnavEl = document.getElementById('subnav');

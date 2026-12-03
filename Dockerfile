@@ -9,6 +9,7 @@ COPY src ./src
 COPY scripts ./scripts
 COPY db ./db
 COPY public ./public
+COPY templates ./templates
 
 USER node
 EXPOSE 8080

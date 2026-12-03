@@ -10,7 +10,7 @@ const tidy = (text) => text.replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replac
 
 // ---- zip (docx and xlsx are zip files of XML) ----
 
-function unzip(buffer) {
+export function unzip(buffer) {
   let end = buffer.length - 22;
   while (end >= 0 && buffer.readUInt32LE(end) !== 0x06054b50) end -= 1;
   if (end < 0) throw new Error('not a zip file');
